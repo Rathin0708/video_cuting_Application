@@ -1,0 +1,175 @@
+import 'package:path/path.dart' as p;
+
+import '../../domain/models/processing_job.dart';
+import '../../domain/repositories/ffmpeg_runner.dart';
+import '../../domain/repositories/storage_accessor.dart';
+import 'ffmpeg_command_builder.dart';
+import 'hardware_accel_detector.dart';
+import 'split_service.dart';
+import 'watermark_filter_builder.dart';
+
+/// Drives one [ProcessingJob] end to end: plans clips, runs FFmpeg for each,
+/// and emits updated job snapshots as work progresses
+/// (docs/MEDIASPLIT_PRO_MASTER_SPEC.md §6.3 — this state machine is
+/// UI-independent by design, so a future mobile foreground service can
+/// drive it headlessly without changes here).
+///
+/// One JobRunner instance processes one job at a time; [cancel] only makes
+/// sense against a job currently in [run].
+class JobRunner {
+  JobRunner({
+    required FFmpegRunner ffmpegRunner,
+    required StorageAccessor storageAccessor,
+    SplitService splitService = const SplitService(),
+    WatermarkFilterBuilder watermarkFilterBuilder = const WatermarkFilterBuilder(),
+    FFmpegCommandBuilder commandBuilder = const FFmpegCommandBuilder(),
+    HardwareAccelDetector? hardwareAccelDetector,
+  })  : _ffmpegRunner = ffmpegRunner,
+        _storageAccessor = storageAccessor,
+        _splitService = splitService,
+        _watermarkFilterBuilder = watermarkFilterBuilder,
+        _commandBuilder = commandBuilder,
+        _hardwareAccelDetector = hardwareAccelDetector;
+
+  final FFmpegRunner _ffmpegRunner;
+  final StorageAccessor _storageAccessor;
+  final SplitService _splitService;
+  final WatermarkFilterBuilder _watermarkFilterBuilder;
+  final FFmpegCommandBuilder _commandBuilder;
+  /// Null in tests / when hardware detection isn't wired up — the command
+  /// builder already defaults to libx264 (CPU) in that case.
+  final HardwareAccelDetector? _hardwareAccelDetector;
+
+  FFmpegProcess? _currentProcess;
+  bool _cancelRequested = false;
+
+  /// Emits an updated [ProcessingJob] after each meaningful change: job
+  /// start, per-clip progress and completion, and the final
+  /// completed/cancelled/failed status. The stream closes once the job
+  /// reaches a terminal status.
+  Stream<ProcessingJob> run(ProcessingJob initialJob) async* {
+    _cancelRequested = false;
+
+    final clips = _splitService.planClips(
+      source: initialJob.sourceFile,
+      config: initialJob.splitConfig,
+    );
+    if (clips.isEmpty) {
+      yield initialJob.copyWith(status: JobStatus.failed);
+      return;
+    }
+
+    await _storageAccessor.ensureOutputDirectory(initialJob.outputFolder);
+
+    var job = initialJob.copyWith(
+      status: JobStatus.running,
+      progress: JobProgress(totalClips: clips.length),
+    );
+    yield job;
+
+    final watermarkPlan = _watermarkFilterBuilder.build(initialJob.watermarkConfig);
+    // Only worth detecting when we're actually re-encoding; the stream-copy
+    // fast path never touches an encoder (docs/MEDIASPLIT_PRO_MASTER_SPEC.md §12).
+    final videoEncoder = watermarkPlan != null && _hardwareAccelDetector != null
+        ? await _hardwareAccelDetector.detectVideoEncoder()
+        : 'libx264';
+    final stopwatch = Stopwatch()..start();
+    final completed = <String>[];
+    final failed = <ClipFailure>[];
+
+    for (final clip in clips) {
+      if (_cancelRequested) break;
+
+      final outputPath = p.join(initialJob.outputFolder, clip.outputFileName);
+      final args = _commandBuilder.buildSplitCommand(
+        inputPath: initialJob.sourceFile.path,
+        start: clip.start,
+        duration: clip.duration,
+        outputPath: outputPath,
+        watermarkPlan: watermarkPlan,
+        videoEncoder: videoEncoder,
+      );
+
+      final process = _ffmpegRunner.start(args);
+      _currentProcess = process;
+
+      var latestSpeed = job.progress.speedMultiplier;
+      final subscription = process.output.listen((line) {
+        final speed = _parseSpeedField(line);
+        if (speed != null) {
+          latestSpeed = speed;
+          job = job.copyWith(
+            progress: JobProgress(
+              currentClip: clip.index,
+              totalClips: clips.length,
+              overallPercent: _percentThroughClip(clip.index - 1, clips.length),
+              speedMultiplier: latestSpeed,
+              elapsed: stopwatch.elapsed,
+              etaEstimate: _estimateEta(stopwatch.elapsed, clip.index - 1, clips.length),
+            ),
+          );
+        }
+      });
+
+      final exitCode = await process.exitCode;
+      await subscription.cancel();
+      _currentProcess = null;
+
+      if (_cancelRequested) {
+        await _storageAccessor.deleteFile(outputPath);
+        break;
+      }
+
+      if (exitCode == 0) {
+        completed.add(outputPath);
+      } else {
+        failed.add(ClipFailure(outputPath: outputPath, reason: 'ffmpeg exited with code $exitCode'));
+        await _storageAccessor.deleteFile(outputPath);
+      }
+
+      job = job.copyWith(
+        completedFiles: List.of(completed),
+        failedFiles: List.of(failed),
+        progress: JobProgress(
+          currentClip: clip.index,
+          totalClips: clips.length,
+          overallPercent: _percentThroughClip(clip.index, clips.length),
+          speedMultiplier: latestSpeed,
+          elapsed: stopwatch.elapsed,
+          etaEstimate: _estimateEta(stopwatch.elapsed, clip.index, clips.length),
+        ),
+      );
+      yield job;
+    }
+
+    stopwatch.stop();
+    job = job.copyWith(status: _cancelRequested ? JobStatus.cancelled : JobStatus.completed);
+    yield job;
+  }
+
+  /// Kills the in-flight FFmpeg process (if any) and stops the job after
+  /// the current clip is torn down — the partial output for that clip is
+  /// deleted so it's never mistaken for a completed one (original PRD §24).
+  void cancel() {
+    _cancelRequested = true;
+    _currentProcess?.cancel();
+  }
+
+  double _percentThroughClip(int clipsFullyDone, int totalClips) =>
+      (clipsFullyDone / totalClips * 100).clamp(0, 100);
+
+  Duration? _estimateEta(Duration elapsed, int clipsDone, int totalClips) {
+    if (clipsDone == 0) return null;
+    final perClipMicros = elapsed.inMicroseconds / clipsDone;
+    final remaining = totalClips - clipsDone;
+    return Duration(microseconds: (perClipMicros * remaining).round());
+  }
+
+  /// ffmpeg's `-progress pipe:1` output is `key=value` lines; `speed=2.81x`
+  /// is the one this app surfaces (docs/MEDIASPLIT_PRO_MASTER_SPEC.md §7).
+  double? _parseSpeedField(String line) {
+    if (!line.startsWith('speed=')) return null;
+    final raw = line.substring('speed='.length).trim();
+    return double.tryParse(raw.replaceAll('x', ''));
+  }
+}

@@ -1,0 +1,23 @@
+flutter/ephemeral/
+
+# Large third-party binaries fetched by scripts/fetch_ffmpeg.ps1, not committed.
+ffmpeg/*.exe
+
+# Installer build output (Phase 15).
+installer/dist/
+
+# Visual Studio user-specific files.
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Visual Studio build-related files.
+x64/
+x86/
+
+# Visual Studio cache files
+# files ending in .cache can be ignored
+*.[Cc]ache
+# but keep track of directories ending in .cache
+!*.[Cc]ache/
