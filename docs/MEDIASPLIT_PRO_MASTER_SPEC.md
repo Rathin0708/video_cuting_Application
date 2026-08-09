@@ -200,7 +200,9 @@ ProcessingJob
 
 ## 9. Core Workflow & Screens
 
-Unchanged from the original PRD (Section 35): Home → Media Details → Split Configuration → Watermark Configuration → Output Configuration → Processing → Results. Output naming (`OriginalName_001.mp4`, collision handling with overwrite/skip/new-folder/auto-rename) and the dedicated per-job output subfolder convention (`MediaSplit/Lecture_2026-08-08/`) carry forward unchanged — see the original PRD Sections 20–22 for the exact examples; this document doesn't restate them because nothing about the mobile/desktop scope changes them.
+Unchanged from the original PRD (Section 35): Home → Media Details → Split Configuration → Watermark Configuration → Output Configuration → Processing → Results. The dedicated per-job output subfolder convention (`MediaSplit/Lecture_2026-08-08/`) carries forward unchanged — see the original PRD Sections 21–22 for that example.
+
+**Output clip naming (supersedes original PRD Section 20):** clips are named sequentially as `Part-<N>.<ext>` — `Part-1.mp4`, `Part-2.mp4`, … `Part-360.mp4` for a 2-hour video split every 20 seconds — independent of the source filename and with no zero-padding, regardless of clip count. This applies uniformly to video and audio outputs and to every split job, including each file in a batch (each file's own dated output subfolder keeps `Part-1`, `Part-2`, … from different source files from colliding on disk). Implemented in `SplitService._fileName`.
 
 ---
 

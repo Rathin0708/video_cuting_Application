@@ -36,9 +36,7 @@ class SplitService {
 
     final totalMicros = source.duration.inMicroseconds;
     final clipCount = (totalMicros / clipMicros).ceil();
-    final baseName = _stripExtension(source.name);
     final extension = _extensionOf(source.name);
-    final padWidth = _padWidth(clipCount);
 
     return List.generate(clipCount, (i) {
       final startMicros = clipMicros * i;
@@ -48,7 +46,7 @@ class SplitService {
         index: i + 1,
         start: Duration(microseconds: startMicros),
         duration: Duration(microseconds: durationMicros),
-        outputFileName: _fileName(baseName, i + 1, padWidth, extension),
+        outputFileName: _fileName(i + 1, extension),
       );
     });
   }
@@ -60,9 +58,7 @@ class SplitService {
     final totalMicros = source.duration.inMicroseconds;
     final baseMicros = totalMicros ~/ parts;
     final remainderMicros = totalMicros % parts;
-    final baseName = _stripExtension(source.name);
     final extension = _extensionOf(source.name);
-    final padWidth = _padWidth(parts);
 
     return List.generate(parts, (i) {
       final isLast = i == parts - 1;
@@ -71,23 +67,15 @@ class SplitService {
         index: i + 1,
         start: Duration(microseconds: baseMicros * i),
         duration: Duration(microseconds: durationMicros),
-        outputFileName: _fileName(baseName, i + 1, padWidth, extension),
+        outputFileName: _fileName(i + 1, extension),
       );
     });
   }
 
-  int _padWidth(int clipCount) {
-    final digits = clipCount.toString().length;
-    return digits < 3 ? 3 : digits;
-  }
-
-  String _fileName(String baseName, int index, int padWidth, String extension) =>
-      '${baseName}_${index.toString().padLeft(padWidth, '0')}.$extension';
-
-  String _stripExtension(String fileName) {
-    final dot = fileName.lastIndexOf('.');
-    return dot == -1 ? fileName : fileName.substring(0, dot);
-  }
+  /// Sequential "Part-N" naming, e.g. Part-1.mp4 ... Part-360.mp4 — fixed
+  /// naming convention for every split job, independent of the source
+  /// filename or clip count (no zero-padding).
+  String _fileName(int index, String extension) => 'Part-$index.$extension';
 
   String _extensionOf(String fileName) {
     final dot = fileName.lastIndexOf('.');

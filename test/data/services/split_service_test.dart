@@ -30,8 +30,8 @@ void main() {
       );
 
       expect(clips.length, 360);
-      expect(clips.first.outputFileName, 'Video_001.mp4');
-      expect(clips.last.outputFileName, 'Video_360.mp4');
+      expect(clips.first.outputFileName, 'Part-1.mp4');
+      expect(clips.last.outputFileName, 'Part-360.mp4');
       expect(clips.last.duration, const Duration(seconds: 20));
       // Every clip's start+duration should tile the source with no gaps or overlaps.
       final totalCovered = clips.fold<Duration>(Duration.zero, (sum, c) => sum + c.duration);
@@ -85,7 +85,7 @@ void main() {
       expect(totalCovered, source.duration);
     });
 
-    test('filename padding widens beyond 3 digits for large part counts', () {
+    test('sequential Part-N naming has no zero-padding, even for large part counts', () {
       final source = _mediaFile(duration: const Duration(hours: 10));
       final clips = service.planClips(
         source: source,
@@ -93,8 +93,20 @@ void main() {
       );
 
       expect(clips.length, 1200);
-      expect(clips.first.outputFileName, 'Video_0001.mp4');
-      expect(clips.last.outputFileName, 'Video_1200.mp4');
+      expect(clips.first.outputFileName, 'Part-1.mp4');
+      expect(clips[1].outputFileName, 'Part-2.mp4');
+      expect(clips.last.outputFileName, 'Part-1200.mp4');
+    });
+
+    test('naming is independent of the source filename', () {
+      final source = _mediaFile(duration: const Duration(seconds: 40), name: 'Wedding_Video.mov');
+      final clips = service.planClips(
+        source: source,
+        config: const SplitConfig(method: SplitMethod.byParts, numberOfParts: 2),
+      );
+
+      expect(clips.first.outputFileName, 'Part-1.mov');
+      expect(clips.last.outputFileName, 'Part-2.mov');
     });
   });
 

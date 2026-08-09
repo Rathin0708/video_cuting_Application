@@ -74,6 +74,10 @@ void main() {
       expect(finalJob.status, JobStatus.completed);
       expect(finalJob.completedFiles.length, 3); // 6s / 2s = 3 clips
       expect(finalJob.failedFiles, isEmpty);
+      expect(
+        finalJob.completedFiles.map((path) => p.basename(path)).toList(),
+        ['Part-1.mp4', 'Part-2.mp4', 'Part-3.mp4'],
+      );
       for (final path in finalJob.completedFiles) {
         expect(File(path).existsSync(), isTrue);
         expect(File(path).lengthSync(), greaterThan(0));
