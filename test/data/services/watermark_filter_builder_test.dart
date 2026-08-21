@@ -41,14 +41,26 @@ void main() {
       expect(plan.videoFilter, contains('y=(h-text_h)/2'));
     });
 
-    test('special characters in watermark text are escaped for the filter graph', () {
+    test('colons and backslashes are backslash-escaped even inside the quoted value', () {
       final plan = builder.build(const WatermarkConfig(
         enabled: true,
         type: WatermarkType.text,
-        text: "It's 10:30",
+        text: r'10:30 C:\clips',
       ));
 
-      expect(plan!.videoFilter, contains(r"It\'s 10\:30"));
+      // Verified against the bundled ffmpeg.exe: an unescaped ':' inside
+      // the quotes breaks its option-value parsing outright.
+      expect(plan!.videoFilter, contains(r"text='10\:30 C\:\\clips'"));
+    });
+
+    test('a single quote closes/escapes/reopens the quoted value instead of a bare backslash-quote', () {
+      final plan = builder.build(const WatermarkConfig(
+        enabled: true,
+        type: WatermarkType.text,
+        text: "It's a test",
+      ));
+
+      expect(plan!.videoFilter, contains(r"text='It'\''s a test'"));
     });
   });
 

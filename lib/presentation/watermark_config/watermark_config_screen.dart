@@ -58,12 +58,8 @@ class WatermarkConfigScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
                   if (config.type == WatermarkType.text)
-                    TextField(
-                      decoration: const InputDecoration(
-                        labelText: 'Watermark text',
-                        border: OutlineInputBorder(),
-                      ),
-                      controller: TextEditingController(text: config.text ?? ''),
+                    _WatermarkTextField(
+                      initialValue: config.text ?? '',
                       onChanged: (value) =>
                           cubit.setWatermarkConfig(config.copyWith(text: value)),
                     )
@@ -141,6 +137,48 @@ class WatermarkConfigScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Owns its [TextEditingController] for the lifetime of the field so typing
+/// doesn't rebuild it on every keystroke — a controller recreated inline in
+/// `build()` (the previous approach) resets the cursor to the end of the
+/// text after each character, making mid-string edits impossible.
+class _WatermarkTextField extends StatefulWidget {
+  const _WatermarkTextField({required this.initialValue, required this.onChanged});
+
+  final String initialValue;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_WatermarkTextField> createState() => _WatermarkTextFieldState();
+}
+
+class _WatermarkTextFieldState extends State<_WatermarkTextField> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _controller,
+      decoration: const InputDecoration(
+        labelText: 'Watermark text',
+        border: OutlineInputBorder(),
+      ),
+      onChanged: widget.onChanged,
     );
   }
 }

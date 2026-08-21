@@ -115,11 +115,21 @@ class WatermarkFilterBuilder {
     };
   }
 
+  /// Every value this builds is wrapped in single quotes by the caller
+  /// (`text='...'`, `fontfile='...'`). Colons and backslashes still need
+  /// backslash-escaping even inside the quotes (an unescaped `:` breaks the
+  /// bundled ffmpeg.exe's option-value parsing entirely), but `'` -> `\'`
+  /// does *not* escape a literal quote the same way — verified against the
+  /// bundled ffmpeg.exe: it silently drops the character instead of
+  /// embedding it. The only way to embed a literal `'` is to close the
+  /// quote, emit a backslash-escaped quote in the (unquoted) gap, and
+  /// reopen: `'` -> `'\''`. Must run last so it doesn't re-escape the
+  /// backslash the previous replacements just inserted.
   String _escapeFilterText(String value) {
     return value
         .replaceAll('\\', r'\\')
         .replaceAll(':', r'\:')
-        .replaceAll("'", r"\'");
+        .replaceAll("'", r"'\''");
   }
 
   String _escapePath(String path) {

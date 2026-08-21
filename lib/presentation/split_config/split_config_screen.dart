@@ -81,20 +81,9 @@ class SplitConfigScreen extends StatelessWidget {
                 ] else ...[
                   const Text('Number of parts', style: TextStyle(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
-                  SizedBox(
-                    width: 120,
-                    child: TextField(
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      controller: TextEditingController(
-                        text: config.numberOfParts?.toString() ?? '',
-                      ),
-                      decoration: const InputDecoration(border: OutlineInputBorder()),
-                      onChanged: (value) {
-                        final parts = int.tryParse(value);
-                        if (parts != null && parts > 0) cubit.setSplitParts(parts);
-                      },
-                    ),
+                  _PartsCountField(
+                    initialValue: config.numberOfParts,
+                    onChanged: cubit.setSplitParts,
                   ),
                 ],
                 const SizedBox(height: 24),
@@ -114,6 +103,53 @@ class SplitConfigScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Owns its [TextEditingController] for the lifetime of the field so typing
+/// doesn't rebuild it on every keystroke — a controller recreated inline in
+/// `build()` (the previous approach) resets the cursor to the end of the
+/// text after each character, making mid-string edits impossible.
+class _PartsCountField extends StatefulWidget {
+  const _PartsCountField({required this.initialValue, required this.onChanged});
+
+  final int? initialValue;
+  final ValueChanged<int> onChanged;
+
+  @override
+  State<_PartsCountField> createState() => _PartsCountFieldState();
+}
+
+class _PartsCountFieldState extends State<_PartsCountField> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue?.toString() ?? '');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 120,
+      child: TextField(
+        controller: _controller,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: const InputDecoration(border: OutlineInputBorder()),
+        onChanged: (value) {
+          final parts = int.tryParse(value);
+          if (parts != null && parts > 0) widget.onChanged(parts);
+        },
+      ),
     );
   }
 }
