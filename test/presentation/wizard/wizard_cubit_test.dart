@@ -101,6 +101,31 @@ void main() {
     );
   });
 
+  test('batch mode gives two files with the same stripped name distinct output folders', () async {
+    // Same base name, different extension — both would resolve to the same
+    // desired folder ('Clip_<date>') since neither exists on disk yet at
+    // the point folders are assigned (jobs run, and their folders get
+    // created, strictly sequentially and only after every job in the batch
+    // has already been resolved).
+    const primary = r'C:\videos\Clip.mp4';
+    const secondPath = r'C:\videos\Clip.mov';
+    final cubit = _buildCubit(probeResponses: {
+      primary: sampleProbeJson(durationSeconds: 20),
+      secondPath: sampleProbeJson(durationSeconds: 30),
+    });
+    addTearDown(cubit.close);
+
+    await cubit.selectFile(primary, 1000, additionalPaths: [secondPath]);
+    cubit.setOutputFolder(r'C:\out');
+
+    final started = await cubit.startProcessing();
+
+    expect(started, isTrue);
+    final folders = cubit.state.batchJobs.map((j) => j.outputFolder).toList();
+    expect(folders.toSet().length, 2, reason: 'each job must get its own folder, not overwrite the other');
+    expect(folders[1], '${folders[0]} (2)');
+  });
+
   test('batch mode skips a file that fails analysis instead of aborting the whole batch', () async {
     const primary = r'C:\videos\A.mp4';
     const unreadable = r'C:\videos\broken.mp4';

@@ -134,7 +134,7 @@ class WizardCubit extends Cubit<WizardState> {
     final job = ProcessingJob(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       sourceFile: media,
-      outputFolder: await _resolveJobFolder(baseFolder, media),
+      outputFolder: await _resolveJobFolder(baseFolder, media, <String>{}),
       splitConfig: state.splitConfig,
       watermarkConfig: state.watermarkConfig,
     );
@@ -161,13 +161,20 @@ class WizardCubit extends Cubit<WizardState> {
 
     if (!await _hasEnoughDiskSpace(mediaFiles, baseFolder)) return false;
 
+    // Shared across every file in this batch so two files that resolve to
+    // the same desired folder name (e.g. same stripped name, different
+    // extension) don't both claim it — pathExists() alone can't catch that,
+    // since none of these folders exist on disk yet at this point; jobs run
+    // (and their folders get created) strictly sequentially, well after all
+    // of them have already been resolved here.
+    final claimedFolders = <String>{};
     final jobs = <ProcessingJob>[];
     for (var i = 0; i < mediaFiles.length; i++) {
       final media = mediaFiles[i];
       jobs.add(ProcessingJob(
         id: '${DateTime.now().microsecondsSinceEpoch}-$i',
         sourceFile: media,
-        outputFolder: await _resolveJobFolder(baseFolder, media),
+        outputFolder: await _resolveJobFolder(baseFolder, media, claimedFolders),
         splitConfig: state.splitConfig,
         watermarkConfig: state.watermarkConfig,
       ));
@@ -209,17 +216,27 @@ class WizardCubit extends Cubit<WizardState> {
     return true;
   }
 
-  Future<String> _resolveJobFolder(String baseFolder, MediaFile media) async {
+  /// [claimedFolders] tracks folder names already handed out earlier in the
+  /// current batch resolution pass — needed alongside the on-disk
+  /// [StorageAccessor.pathExists] check because none of these folders are
+  /// actually created until each job runs, well after every job in the
+  /// batch has already been resolved.
+  Future<String> _resolveJobFolder(
+    String baseFolder,
+    MediaFile media,
+    Set<String> claimedFolders,
+  ) async {
     final desired = p.join(
       baseFolder,
       '${FormatUtils.stripExtension(media.name)}_${FormatUtils.isoDate(DateTime.now())}',
     );
     var candidate = desired;
     var suffix = 2;
-    while (await _storageAccessor.pathExists(candidate)) {
+    while (claimedFolders.contains(candidate) || await _storageAccessor.pathExists(candidate)) {
       candidate = '$desired ($suffix)';
       suffix++;
     }
+    claimedFolders.add(candidate);
     return candidate;
   }
 

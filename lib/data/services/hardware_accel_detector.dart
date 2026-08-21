@@ -20,30 +20,51 @@ class HardwareAccelDetector {
 
   String? _cached;
 
-  /// Returns the first available hardware encoder, or 'libx264' if none are
-  /// usable. Result is cached for the lifetime of this instance — encoder
-  /// availability doesn't change mid-session.
+  /// Returns the first hardware encoder that actually completes a real
+  /// encode, or 'libx264' if none do. `ffmpeg -encoders` only reports what
+  /// the binary was *compiled* with — a prebuilt ffmpeg.exe typically lists
+  /// all three regardless of which GPU (if any) is actually present, so
+  /// checking that list alone can pick an encoder that then fails on every
+  /// clip for the whole session. A throwaway 1-frame encode is the only way
+  /// to confirm the hardware/driver path genuinely initializes. Result is
+  /// cached for the lifetime of this instance — encoder availability
+  /// doesn't change mid-session.
   Future<String> detectVideoEncoder() async {
     final cached = _cached;
     if (cached != null) return cached;
 
     var resolved = 'libx264';
-    try {
-      final result = await Process.run(locator.ffmpegPath, ['-hide_banner', '-encoders']);
-      if (result.exitCode == 0) {
-        final output = result.stdout as String;
-        for (final encoder in _knownEncoders) {
-          if (output.contains(encoder)) {
-            resolved = encoder;
-            break;
-          }
-        }
+    for (final encoder in _knownEncoders) {
+      if (await _canActuallyEncode(encoder)) {
+        resolved = encoder;
+        break;
       }
-    } catch (_) {
-      // Binary missing/unreadable — fall through to CPU.
     }
 
     _cached = resolved;
     return resolved;
+  }
+
+  /// Runs one real, tiny encode with [encoder] and reports whether it
+  /// succeeded — the only reliable signal that the hardware/driver path
+  /// actually works, as opposed to merely being compiled into this ffmpeg
+  /// build.
+  Future<bool> _canActuallyEncode(String encoder) async {
+    try {
+      final result = await Process.run(locator.ffmpegPath, [
+        '-hide_banner',
+        '-loglevel', 'error',
+        '-f', 'lavfi',
+        '-i', 'color=c=black:s=64x64:d=0.1',
+        '-frames:v', '1',
+        '-c:v', encoder,
+        '-f', 'null',
+        '-',
+      ]);
+      return result.exitCode == 0;
+    } catch (_) {
+      // Binary missing/unreadable — treat as unusable, fall through to CPU.
+      return false;
+    }
   }
 }
