@@ -57,6 +57,29 @@ void main() {
     expect(storage.deletedPaths, hasLength(1), reason: "the failed clip's partial output is discarded");
   });
 
+  test('a failed clip records the real ffmpeg error, not just the exit code', () async {
+    final runner = FakeFFmpegRunner();
+    final storage = FakeStorageAccessor();
+    final jobRunner = JobRunner(ffmpegRunner: runner, storageAccessor: storage);
+    final job = buildTestJob(durationSeconds: 20, splitSeconds: 20);
+
+    final events = <ProcessingJob>[];
+    final sub = jobRunner.run(job).listen(events.add);
+
+    await flushMicrotasks();
+    runner.processes[0].emitLine('[AVFilterGraph] Error parsing a filter description');
+    runner.processes[0].emitLine('Error opening output files: Invalid argument');
+    await flushMicrotasks();
+    runner.processes[0].complete(1);
+    await flushMicrotasks();
+    await sub.cancel();
+
+    final reason = events.last.failedFiles.single.reason;
+    expect(reason, contains('exited with code 1'));
+    expect(reason, contains('Error parsing a filter description'));
+    expect(reason, contains('Error opening output files: Invalid argument'));
+  });
+
   test('cancel() stops the job after the in-flight clip and discards its partial output', () async {
     final runner = FakeFFmpegRunner();
     final storage = FakeStorageAccessor();

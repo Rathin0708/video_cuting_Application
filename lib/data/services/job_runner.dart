@@ -43,6 +43,8 @@ class JobRunner {
   FFmpegProcess? _currentProcess;
   bool _cancelRequested = false;
 
+  static const _maxRecentOutputLines = 20;
+
   /// Emits an updated [ProcessingJob] after each meaningful change: job
   /// start, per-clip progress and completion, and the final
   /// completed/cancelled/failed status. The stream closes once the job
@@ -94,7 +96,16 @@ class JobRunner {
       _currentProcess = process;
 
       var latestSpeed = job.progress.speedMultiplier;
+      // Bounded tail of ffmpeg's combined stdout/stderr, so a failure reason
+      // can show *why* ffmpeg exited (bad filter, unsupported codec, disk
+      // full, ...) instead of just its exit code — the actual message is
+      // always among the last few lines, however many `-progress` lines
+      // preceded it.
+      final recentOutput = <String>[];
       final subscription = process.output.listen((line) {
+        recentOutput.add(line);
+        if (recentOutput.length > _maxRecentOutputLines) recentOutput.removeAt(0);
+
         final speed = _parseSpeedField(line);
         if (speed != null) {
           latestSpeed = speed;
@@ -123,7 +134,7 @@ class JobRunner {
       if (exitCode == 0) {
         completed.add(outputPath);
       } else {
-        failed.add(ClipFailure(outputPath: outputPath, reason: 'ffmpeg exited with code $exitCode'));
+        failed.add(ClipFailure(outputPath: outputPath, reason: _describeFailure(exitCode, recentOutput)));
         await _storageAccessor.deleteFile(outputPath);
       }
 
@@ -163,6 +174,17 @@ class JobRunner {
     final perClipMicros = elapsed.inMicroseconds / clipsDone;
     final remaining = totalClips - clipsDone;
     return Duration(microseconds: (perClipMicros * remaining).round());
+  }
+
+  /// Builds a diagnosable failure reason from whatever ffmpeg actually
+  /// printed, falling back to the bare exit code if nothing was captured
+  /// (e.g. the process was killed before producing any output).
+  String _describeFailure(int exitCode, List<String> recentOutput) {
+    final relevant = recentOutput.map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    if (relevant.isEmpty) {
+      return 'ffmpeg exited with code $exitCode';
+    }
+    return 'ffmpeg exited with code $exitCode: ${relevant.join(' | ')}';
   }
 
   /// ffmpeg's `-progress pipe:1` output is `key=value` lines; `speed=2.81x`
