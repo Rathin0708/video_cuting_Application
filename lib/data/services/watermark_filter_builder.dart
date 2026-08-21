@@ -32,15 +32,29 @@ class WatermarkFilterBuilder {
   /// scope for V1.0 (original PRD §15 lists only text/size/opacity/position/margin).
   final String fontFilePath;
 
+  /// The content a caller must write to [build]'s `textFilePath` before
+  /// running the plan it returns — null when this config doesn't need a
+  /// text file at all (disabled, or an image watermark). Kept separate from
+  /// [build] so callers never have to reach into [WatermarkConfig]'s fields
+  /// themselves to decide whether a text file is needed.
+  String? textFileContent(WatermarkConfig config) {
+    if (!config.enabled || config.type != WatermarkType.text) return null;
+    return config.text ?? '';
+  }
+
   /// Returns null when the watermark is disabled — callers should skip
   /// adding any filter args and use the stream-copy fast path
   /// (docs/MEDIASPLIT_PRO_MASTER_SPEC.md §12, §19 of the original PRD).
-  WatermarkFilterPlan? build(WatermarkConfig config) {
+  ///
+  /// [textFilePath] is only used for text watermarks (ignored otherwise) —
+  /// it must already contain this config's [textFileContent] by the time
+  /// the returned plan's command runs.
+  WatermarkFilterPlan? build(WatermarkConfig config, {required String textFilePath}) {
     if (!config.enabled) return null;
-    return config.type == WatermarkType.text ? _buildText(config) : _buildImage(config);
+    return config.type == WatermarkType.text ? _buildText(config, textFilePath) : _buildImage(config);
   }
 
-  WatermarkFilterPlan _buildText(WatermarkConfig config) {
+  WatermarkFilterPlan _buildText(WatermarkConfig config, String textFilePath) {
     final (xExpr, yExpr) = _positionExpressions(
       config.position,
       boxW: 'text_w',
@@ -50,9 +64,20 @@ class WatermarkFilterBuilder {
       margin: config.marginPx,
     );
 
+    // The watermark text is read from a file (`textfile=`) rather than
+    // embedded as a `text='...'` literal: FFmpeg's filter-string quoting
+    // has no reliable way to escape a literal `'` in an inline value once
+    // the text contains more than one of them (verified against the
+    // bundled ffmpeg.exe — every backslash/quote escaping scheme tried
+    // silently dropped extra apostrophes). Reading raw file bytes sidesteps
+    // that whole class of escaping bugs. `expansion=none` disables
+    // drawtext's own strftime/`%{...}` interpolation of the text, since a
+    // stray `%` (e.g. "50% off") would otherwise be parsed as one of those
+    // and fail at filter-run time.
     final filter = 'drawtext='
         "fontfile='${_escapePath(fontFilePath)}':"
-        "text='${_escapeFilterText(config.text ?? '')}':"
+        "textfile='${_escapePath(textFilePath)}':"
+        'expansion=none:'
         'fontsize=${config.fontSize.round()}:'
         "fontcolor=white@${config.opacity.toStringAsFixed(2)}:"
         'x=$xExpr:y=$yExpr';
@@ -115,24 +140,15 @@ class WatermarkFilterBuilder {
     };
   }
 
-  /// Every value this builds is wrapped in single quotes by the caller
-  /// (`text='...'`, `fontfile='...'`). Colons and backslashes still need
-  /// backslash-escaping even inside the quotes (an unescaped `:` breaks the
-  /// bundled ffmpeg.exe's option-value parsing entirely), but `'` -> `\'`
-  /// does *not* escape a literal quote the same way — verified against the
-  /// bundled ffmpeg.exe: it silently drops the character instead of
-  /// embedding it. The only way to embed a literal `'` is to close the
-  /// quote, emit a backslash-escaped quote in the (unquoted) gap, and
-  /// reopen: `'` -> `'\''`. Must run last so it doesn't re-escape the
-  /// backslash the previous replacements just inserted.
-  String _escapeFilterText(String value) {
-    return value
-        .replaceAll('\\', r'\\')
-        .replaceAll(':', r'\:')
-        .replaceAll("'", r"'\''");
-  }
-
+  /// Escapes a filesystem path for embedding in a single-quoted filter value
+  /// (`fontfile='...'`, `textfile='...'`). Colons and backslashes need
+  /// backslash-escaping even inside the quotes — an unescaped `:` breaks
+  /// the bundled ffmpeg.exe's option-value parsing entirely (verified
+  /// directly against it). Both paths this builder uses are ones the app
+  /// controls (the hardcoded system font, and a temp file it wrote itself),
+  /// so unlike arbitrary watermark text there's no literal-quote case to
+  /// worry about here.
   String _escapePath(String path) {
-    return _escapeFilterText(path.replaceAll('\\', '/'));
+    return path.replaceAll('\\', '/').replaceAll(':', r'\:');
   }
 }

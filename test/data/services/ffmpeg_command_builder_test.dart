@@ -25,6 +25,7 @@ void main() {
   test('text watermark switches to a re-encode with -vf and no stream copy', () {
     final plan = const WatermarkFilterBuilder().build(
       const WatermarkConfig(enabled: true, type: WatermarkType.text, text: 'RathTech'),
+      textFilePath: r'C:\Temp\wm.txt',
     );
 
     final args = builder.buildSplitCommand(
@@ -43,6 +44,7 @@ void main() {
   test('image watermark adds a second -i before -t and maps the filter_complex output', () {
     final plan = const WatermarkFilterBuilder().build(
       const WatermarkConfig(enabled: true, type: WatermarkType.image, imagePath: r'C:\logo.png'),
+      textFilePath: r'C:\Temp\wm.txt',
     );
 
     final args = builder.buildSplitCommand(

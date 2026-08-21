@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mediasplit_pro/data/services/job_runner.dart';
 import 'package:mediasplit_pro/domain/models/processing_job.dart';
+import 'package:mediasplit_pro/domain/models/watermark_config.dart';
 
 import '../../support/fake_ffmpeg.dart';
 
@@ -78,6 +79,39 @@ void main() {
     expect(reason, contains('exited with code 1'));
     expect(reason, contains('Error parsing a filter description'));
     expect(reason, contains('Error opening output files: Invalid argument'));
+  });
+
+  test('a text watermark writes the raw, unescaped text to a file and references it via textfile=', () async {
+    final runner = FakeFFmpegRunner();
+    final storage = FakeStorageAccessor();
+    final jobRunner = JobRunner(ffmpegRunner: runner, storageAccessor: storage);
+    const rawText = "It's Bob's 'famous' 50% off"; // multiple apostrophes + a stray '%'
+    final job = buildTestJob(
+      durationSeconds: 20,
+      splitSeconds: 20,
+      watermarkConfig: const WatermarkConfig(enabled: true, type: WatermarkType.text, text: rawText),
+    );
+
+    final sub = jobRunner.run(job).listen((_) {});
+    await flushMicrotasks();
+
+    // Exactly one text file was written, and it holds the text completely
+    // unescaped — there's no filter-string quoting for it to survive,
+    // since it's read as raw file content rather than an inline literal.
+    expect(storage.writtenTextFiles.values, [rawText]);
+    final args = runner.startedArgs.single;
+    final vfIndex = args.indexOf('-vf');
+    expect(vfIndex, greaterThanOrEqualTo(0));
+    expect(args[vfIndex + 1], contains('textfile='));
+    expect(args[vfIndex + 1], isNot(contains("text='")), reason: "text='...' would need the broken inline escaping");
+
+    runner.processes[0].complete(0);
+    await flushMicrotasks();
+    await sub.cancel();
+
+    // The temp watermark file is cleaned up once the job reaches a terminal state.
+    final writtenPath = storage.writtenTextFiles.keys.single;
+    expect(storage.deletedPaths, contains(writtenPath));
   });
 
   test('cancel() stops the job after the in-flight clip and discards its partial output', () async {

@@ -64,6 +64,10 @@ class FakeStorageAccessor implements StorageAccessor {
   final List<String> deletedPaths = [];
   final List<String> ensuredDirs = [];
 
+  /// Path -> content of every [writeTextFile] call, e.g. for asserting the
+  /// watermark text-file fixture was written with the right content.
+  final Map<String, String> writtenTextFiles = {};
+
   @override
   Future<String> ensureOutputDirectory(String requestedPath) async {
     ensuredDirs.add(requestedPath);
@@ -81,6 +85,11 @@ class FakeStorageAccessor implements StorageAccessor {
 
   @override
   Future<String> resolveInputPath(String source) async => source;
+
+  @override
+  Future<void> writeTextFile(String path, String content) async {
+    writtenTextFiles[path] = content;
+  }
 }
 
 /// Returns canned ffprobe JSON per path, or throws if the path wasn't
@@ -114,6 +123,7 @@ ProcessingJob buildTestJob({
   required int splitSeconds,
   String name = 'Lecture.mp4',
   String id = 'job-1',
+  WatermarkConfig watermarkConfig = const WatermarkConfig(enabled: false),
 }) {
   return ProcessingJob(
     id: id,
@@ -131,7 +141,7 @@ ProcessingJob buildTestJob({
     ),
     outputFolder: 'C:\\out\\${name}_2026-08-08',
     splitConfig: SplitConfig(method: SplitMethod.byDuration, duration: Duration(seconds: splitSeconds)),
-    watermarkConfig: const WatermarkConfig(enabled: false),
+    watermarkConfig: watermarkConfig,
   );
 }
 

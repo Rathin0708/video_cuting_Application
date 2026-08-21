@@ -14,4 +14,11 @@ abstract class StorageAccessor {
   Future<bool> pathExists(String path);
 
   Future<void> deleteFile(String path);
+
+  /// Writes [content] as a UTF-8 text file at [path], creating/overwriting
+  /// it. Used for the text watermark's `textfile=` fixture (see
+  /// WatermarkFilterBuilder) — FFmpeg reads the watermark text as raw file
+  /// content instead of a filter-string literal, so it never has to survive
+  /// FFmpeg's own quoting rules.
+  Future<void> writeTextFile(String path, String content);
 }

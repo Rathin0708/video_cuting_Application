@@ -1,3 +1,5 @@
+import 'dart:io' show Directory;
+
 import 'package:path/path.dart' as p;
 
 import '../../domain/models/processing_job.dart';
@@ -69,93 +71,109 @@ class JobRunner {
     );
     yield job;
 
-    final watermarkPlan = _watermarkFilterBuilder.build(initialJob.watermarkConfig);
-    // Only worth detecting when we're actually re-encoding; the stream-copy
-    // fast path never touches an encoder (docs/MEDIASPLIT_PRO_MASTER_SPEC.md §12).
-    final videoEncoder = watermarkPlan != null && _hardwareAccelDetector != null
-        ? await _hardwareAccelDetector.detectVideoEncoder()
-        : 'libx264';
-    final stopwatch = Stopwatch()..start();
-    final completed = <String>[];
-    final failed = <ClipFailure>[];
-
-    for (final clip in clips) {
-      if (_cancelRequested) break;
-
-      final outputPath = p.join(initialJob.outputFolder, clip.outputFileName);
-      final args = _commandBuilder.buildSplitCommand(
-        inputPath: initialJob.sourceFile.path,
-        start: clip.start,
-        duration: clip.duration,
-        outputPath: outputPath,
-        watermarkPlan: watermarkPlan,
-        videoEncoder: videoEncoder,
-      );
-
-      final process = _ffmpegRunner.start(args);
-      _currentProcess = process;
-
-      var latestSpeed = job.progress.speedMultiplier;
-      // Bounded tail of ffmpeg's combined stdout/stderr, so a failure reason
-      // can show *why* ffmpeg exited (bad filter, unsupported codec, disk
-      // full, ...) instead of just its exit code — the actual message is
-      // always among the last few lines, however many `-progress` lines
-      // preceded it.
-      final recentOutput = <String>[];
-      final subscription = process.output.listen((line) {
-        recentOutput.add(line);
-        if (recentOutput.length > _maxRecentOutputLines) recentOutput.removeAt(0);
-
-        final speed = _parseSpeedField(line);
-        if (speed != null) {
-          latestSpeed = speed;
-          job = job.copyWith(
-            progress: JobProgress(
-              currentClip: clip.index,
-              totalClips: clips.length,
-              overallPercent: _percentThroughClip(clip.index - 1, clips.length),
-              speedMultiplier: latestSpeed,
-              elapsed: stopwatch.elapsed,
-              etaEstimate: _estimateEta(stopwatch.elapsed, clip.index - 1, clips.length),
-            ),
-          );
-        }
-      });
-
-      final exitCode = await process.exitCode;
-      await subscription.cancel();
-      _currentProcess = null;
-
-      if (_cancelRequested) {
-        await _storageAccessor.deleteFile(outputPath);
-        break;
-      }
-
-      if (exitCode == 0) {
-        completed.add(outputPath);
-      } else {
-        failed.add(ClipFailure(outputPath: outputPath, reason: _describeFailure(exitCode, recentOutput)));
-        await _storageAccessor.deleteFile(outputPath);
-      }
-
-      job = job.copyWith(
-        completedFiles: List.of(completed),
-        failedFiles: List.of(failed),
-        progress: JobProgress(
-          currentClip: clip.index,
-          totalClips: clips.length,
-          overallPercent: _percentThroughClip(clip.index, clips.length),
-          speedMultiplier: latestSpeed,
-          elapsed: stopwatch.elapsed,
-          etaEstimate: _estimateEta(stopwatch.elapsed, clip.index, clips.length),
-        ),
-      );
-      yield job;
+    // The text watermark's text is read from a file rather than embedded as
+    // a filter-string literal (see WatermarkFilterBuilder) — write it once
+    // up front, shared by every clip's command, and clean it up once the
+    // job reaches a terminal state regardless of how it got there.
+    final watermarkTextContent = _watermarkFilterBuilder.textFileContent(initialJob.watermarkConfig);
+    final watermarkTextPath = p.join(Directory.systemTemp.path, 'mediasplit_pro_watermark_${initialJob.id}.txt');
+    if (watermarkTextContent != null) {
+      await _storageAccessor.writeTextFile(watermarkTextPath, watermarkTextContent);
     }
 
-    stopwatch.stop();
-    job = job.copyWith(status: _cancelRequested ? JobStatus.cancelled : JobStatus.completed);
-    yield job;
+    try {
+      final watermarkPlan = _watermarkFilterBuilder.build(initialJob.watermarkConfig, textFilePath: watermarkTextPath);
+      // Only worth detecting when we're actually re-encoding; the stream-copy
+      // fast path never touches an encoder (docs/MEDIASPLIT_PRO_MASTER_SPEC.md §12).
+      final videoEncoder = watermarkPlan != null && _hardwareAccelDetector != null
+          ? await _hardwareAccelDetector.detectVideoEncoder()
+          : 'libx264';
+      final stopwatch = Stopwatch()..start();
+      final completed = <String>[];
+      final failed = <ClipFailure>[];
+
+      for (final clip in clips) {
+        if (_cancelRequested) break;
+
+        final outputPath = p.join(initialJob.outputFolder, clip.outputFileName);
+        final args = _commandBuilder.buildSplitCommand(
+          inputPath: initialJob.sourceFile.path,
+          start: clip.start,
+          duration: clip.duration,
+          outputPath: outputPath,
+          watermarkPlan: watermarkPlan,
+          videoEncoder: videoEncoder,
+        );
+
+        final process = _ffmpegRunner.start(args);
+        _currentProcess = process;
+
+        var latestSpeed = job.progress.speedMultiplier;
+        // Bounded tail of ffmpeg's combined stdout/stderr, so a failure reason
+        // can show *why* ffmpeg exited (bad filter, unsupported codec, disk
+        // full, ...) instead of just its exit code — the actual message is
+        // always among the last few lines, however many `-progress` lines
+        // preceded it.
+        final recentOutput = <String>[];
+        final subscription = process.output.listen((line) {
+          recentOutput.add(line);
+          if (recentOutput.length > _maxRecentOutputLines) recentOutput.removeAt(0);
+
+          final speed = _parseSpeedField(line);
+          if (speed != null) {
+            latestSpeed = speed;
+            job = job.copyWith(
+              progress: JobProgress(
+                currentClip: clip.index,
+                totalClips: clips.length,
+                overallPercent: _percentThroughClip(clip.index - 1, clips.length),
+                speedMultiplier: latestSpeed,
+                elapsed: stopwatch.elapsed,
+                etaEstimate: _estimateEta(stopwatch.elapsed, clip.index - 1, clips.length),
+              ),
+            );
+          }
+        });
+
+        final exitCode = await process.exitCode;
+        await subscription.cancel();
+        _currentProcess = null;
+
+        if (_cancelRequested) {
+          await _storageAccessor.deleteFile(outputPath);
+          break;
+        }
+
+        if (exitCode == 0) {
+          completed.add(outputPath);
+        } else {
+          failed.add(ClipFailure(outputPath: outputPath, reason: _describeFailure(exitCode, recentOutput)));
+          await _storageAccessor.deleteFile(outputPath);
+        }
+
+        job = job.copyWith(
+          completedFiles: List.of(completed),
+          failedFiles: List.of(failed),
+          progress: JobProgress(
+            currentClip: clip.index,
+            totalClips: clips.length,
+            overallPercent: _percentThroughClip(clip.index, clips.length),
+            speedMultiplier: latestSpeed,
+            elapsed: stopwatch.elapsed,
+            etaEstimate: _estimateEta(stopwatch.elapsed, clip.index, clips.length),
+          ),
+        );
+        yield job;
+      }
+
+      stopwatch.stop();
+      job = job.copyWith(status: _cancelRequested ? JobStatus.cancelled : JobStatus.completed);
+      yield job;
+    } finally {
+      if (watermarkTextContent != null) {
+        await _storageAccessor.deleteFile(watermarkTextPath);
+      }
+    }
   }
 
   /// Kills the in-flight FFmpeg process (if any) and stops the job after

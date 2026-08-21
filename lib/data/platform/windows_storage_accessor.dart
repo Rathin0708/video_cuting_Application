@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -51,5 +52,10 @@ class WindowsStorageAccessor implements StorageAccessor {
     if (await file.exists()) {
       await file.delete();
     }
+  }
+
+  @override
+  Future<void> writeTextFile(String path, String content) async {
+    await File(path).writeAsString(content, encoding: utf8);
   }
 }

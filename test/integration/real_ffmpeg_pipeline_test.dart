@@ -128,6 +128,49 @@ void main() {
   );
 
   test(
+    'text watermark with several apostrophes and a stray % survives real ffmpeg intact',
+    () async {
+      // The scenario the textfile= fix targets: every backslash/quote
+      // escaping scheme tried against this bundled ffmpeg.exe silently
+      // dropped a second or third embedded apostrophe, and a bare '%'
+      // separately broke drawtext's own text-expansion parsing. Reading the
+      // text from a file sidesteps both.
+      final tempDir = await Directory.systemTemp.createTemp('mediasplit_integration_apostrophe_');
+      addTearDown(() => tempDir.delete(recursive: true));
+
+      final sourcePath = await _generateTestVideo(locator, tempDir.path, durationSeconds: 4);
+      final media = await FFprobeService(WindowsFFprobeRunner(locator: locator)).analyze(sourcePath);
+
+      final jobRunner = JobRunner(
+        ffmpegRunner: WindowsFFmpegRunner(locator: locator),
+        storageAccessor: WindowsStorageAccessor(),
+      );
+
+      final job = ProcessingJob(
+        id: 'integration-apostrophe-watermark',
+        sourceFile: media,
+        outputFolder: p.join(tempDir.path, 'output'),
+        splitConfig: const SplitConfig(method: SplitMethod.byDuration, duration: Duration(seconds: 2)),
+        watermarkConfig: const WatermarkConfig(
+          enabled: true,
+          type: WatermarkType.text,
+          text: "It's Bob's 'famous' 50% off",
+          position: WatermarkPosition.bottomRight,
+        ),
+      );
+
+      final finalJob = await jobRunner.run(job).last;
+
+      expect(finalJob.status, JobStatus.completed);
+      expect(finalJob.failedFiles, isEmpty);
+      expect(finalJob.completedFiles.length, 2);
+    },
+    skip: binariesPresent
+        ? false
+        : 'FFmpeg binaries not found in windows/ffmpeg/ — run scripts/fetch_ffmpeg.ps1 first',
+  );
+
+  test(
     'image watermark filter graph (scale2ref + overlay) is accepted by real ffmpeg',
     () async {
       final tempDir = await Directory.systemTemp.createTemp('mediasplit_integration_image_');
