@@ -8,6 +8,7 @@ import '../../domain/repositories/storage_accessor.dart';
 import 'ffmpeg_command_builder.dart';
 import 'frame_filter_builder.dart';
 import 'hardware_accel_detector.dart';
+import 'part_label_filter_builder.dart';
 import 'split_service.dart';
 import 'watermark_filter_builder.dart';
 
@@ -26,6 +27,7 @@ class JobRunner {
     SplitService splitService = const SplitService(),
     WatermarkFilterBuilder watermarkFilterBuilder = const WatermarkFilterBuilder(),
     FrameFilterBuilder frameFilterBuilder = const FrameFilterBuilder(),
+    PartLabelFilterBuilder partLabelFilterBuilder = const PartLabelFilterBuilder(),
     FFmpegCommandBuilder commandBuilder = const FFmpegCommandBuilder(),
     HardwareAccelDetector? hardwareAccelDetector,
   })  : _ffmpegRunner = ffmpegRunner,
@@ -33,6 +35,7 @@ class JobRunner {
         _splitService = splitService,
         _watermarkFilterBuilder = watermarkFilterBuilder,
         _frameFilterBuilder = frameFilterBuilder,
+        _partLabelFilterBuilder = partLabelFilterBuilder,
         _commandBuilder = commandBuilder,
         _hardwareAccelDetector = hardwareAccelDetector;
 
@@ -41,6 +44,7 @@ class JobRunner {
   final SplitService _splitService;
   final WatermarkFilterBuilder _watermarkFilterBuilder;
   final FrameFilterBuilder _frameFilterBuilder;
+  final PartLabelFilterBuilder _partLabelFilterBuilder;
   final FFmpegCommandBuilder _commandBuilder;
   /// Null in tests / when hardware detection isn't wired up — the command
   /// builder already defaults to libx264 (CPU) in that case.
@@ -85,21 +89,47 @@ class JobRunner {
       await _storageAccessor.writeTextFile(watermarkTextPath, watermarkTextContent);
     }
 
+    // Unlike the watermark's text, the part label's text file is rewritten
+    // once *per clip* inside the loop below — "Part1", "Part2", ... — since
+    // it must differ for every clip of the same job
+    // (docs/WATERMARK_FRAME_PLACEMENT_PLAN.md §5). The path itself, and the
+    // filter string referencing it, are still only computed once.
+    final partLabelPath = p.join(Directory.systemTemp.path, 'mediasplit_pro_partlabel_${initialJob.id}.txt');
+
     try {
       final watermarkPlan = _watermarkFilterBuilder.build(initialJob.watermarkConfig, textFilePath: watermarkTextPath);
       // Only built for a source that actually has a video stream — an
       // audio-only file has no frame to place into a canvas, regardless of
       // what FrameConfig.mode happens to be set to.
-      final framePlan = initialJob.sourceFile.isAudioOnly
-          ? null
-          : _frameFilterBuilder.build(
+      final hasVideo = !initialJob.sourceFile.isAudioOnly;
+      final framePlan = hasVideo
+          ? _frameFilterBuilder.build(
               initialJob.frameConfig,
               sourceWidth: initialJob.sourceFile.width,
               sourceHeight: initialJob.sourceFile.height,
+            )
+          : null;
+      // The part label's canvas is the frame stage's own output size when
+      // active, or the source's own (untouched) size otherwise — either
+      // way it needs a real video frame to draw onto, same as the frame
+      // stage above.
+      final (int, int)? labelCanvasSize = !hasVideo
+          ? null
+          : framePlan != null
+              ? initialJob.frameConfig.targetSize!
+              : (initialJob.sourceFile.width, initialJob.sourceFile.height);
+      final partLabelFilter = labelCanvasSize == null
+          ? null
+          : _partLabelFilterBuilder.build(
+              initialJob.partLabelConfig,
+              textFilePath: partLabelPath,
+              canvasWidth: labelCanvasSize.$1,
+              canvasHeight: labelCanvasSize.$2,
             );
       // Only worth detecting when we're actually re-encoding; the stream-copy
       // fast path never touches an encoder (docs/MEDIASPLIT_PRO_MASTER_SPEC.md §12).
-      final videoEncoder = (watermarkPlan != null || framePlan != null) && _hardwareAccelDetector != null
+      final videoEncoder = (watermarkPlan != null || framePlan != null || partLabelFilter != null) &&
+              _hardwareAccelDetector != null
           ? await _hardwareAccelDetector.detectVideoEncoder()
           : 'libx264';
       final stopwatch = Stopwatch()..start();
@@ -109,6 +139,10 @@ class JobRunner {
       for (final clip in clips) {
         if (_cancelRequested) break;
 
+        if (partLabelFilter != null) {
+          await _storageAccessor.writeTextFile(partLabelPath, _partLabelFilterBuilder.textFor(clip.index));
+        }
+
         final outputPath = p.join(initialJob.outputFolder, clip.outputFileName);
         final args = _commandBuilder.buildSplitCommand(
           inputPath: initialJob.sourceFile.path,
@@ -117,6 +151,7 @@ class JobRunner {
           outputPath: outputPath,
           watermarkPlan: watermarkPlan,
           framePlan: framePlan,
+          partLabelFilter: partLabelFilter,
           videoEncoder: videoEncoder,
         );
 
@@ -187,6 +222,9 @@ class JobRunner {
     } finally {
       if (watermarkTextContent != null) {
         await _storageAccessor.deleteFile(watermarkTextPath);
+      }
+      if (initialJob.partLabelConfig.enabled) {
+        await _storageAccessor.deleteFile(partLabelPath);
       }
     }
   }

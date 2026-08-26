@@ -19,6 +19,7 @@ class FFmpegCommandBuilder {
     required String outputPath,
     WatermarkFilterPlan? watermarkPlan,
     FrameFilterPlan? framePlan,
+    String? partLabelFilter,
     String videoEncoder = 'libx264',
     String audioEncoder = 'aac',
   }) {
@@ -31,31 +32,40 @@ class FFmpegCommandBuilder {
       '-t', _formatTimestamp(duration),
     ];
 
-    if (watermarkPlan == null && framePlan == null) {
+    if (watermarkPlan == null && framePlan == null && partLabelFilter == null) {
       // Nothing to compose: stream-copy, no decode/encode — the fast path
       // (original PRD §19; docs/MEDIASPLIT_PRO_MASTER_SPEC.md §12).
       args.addAll(['-c', 'copy', '-avoid_negative_ts', 'make_zero']);
     } else {
       if (watermarkPlan?.filterComplex != null) {
         // Image watermark already needs a two-input filter_complex graph
-        // that references the main video as `[0:v]`. When a frame stage is
-        // also active, it's spliced in as a pre-filter on that same input —
-        // everything downstream (the image overlay) then consumes the
-        // *framed* video instead of the raw source
-        // (docs/WATERMARK_FRAME_PLACEMENT_PLAN.md §4.1, the Phase 4 case).
+        // that references the main video as `[0:v]` and produces `[outv]`.
+        // When a frame stage is also active, it's spliced in as a
+        // pre-filter on that same input — everything downstream (the image
+        // overlay) then consumes the *framed* video instead of the raw
+        // source. When the part label is also active, it's spliced in
+        // *after* `[outv]`, and the final map target becomes its own
+        // output label instead (docs/WATERMARK_FRAME_PLACEMENT_PLAN.md §4.1).
         var graph = watermarkPlan!.filterComplex!;
         if (framePlan != null) {
           graph = '[0:v]${framePlan.filter}[framed];${graph.replaceFirst('[0:v]', '[framed]')}';
         }
+        var mapArgs = watermarkPlan.mapArgs;
+        if (partLabelFilter != null) {
+          graph = '$graph;[outv]$partLabelFilter[labeled]';
+          mapArgs = ['-map', '[labeled]', '-map', '0:a?'];
+        }
         args.addAll(['-filter_complex', graph]);
-        args.addAll(watermarkPlan.mapArgs);
+        args.addAll(mapArgs);
       } else {
-        // Simple case: frame stage and/or text watermark, chained with `,`
-        // into one -vf value (order matters — frame composition first, so
-        // the watermark's position expressions see the final canvas size).
+        // Simple case: frame stage, text watermark, and/or the part label,
+        // chained with `,` into one -vf value (order matters — frame
+        // composition first so later stages see the final canvas size;
+        // the part label last so it draws on top of everything else).
         final vfParts = <String>[
           if (framePlan != null) framePlan.filter,
           if (watermarkPlan?.videoFilter != null) watermarkPlan!.videoFilter!,
+          ?partLabelFilter,
         ];
         args.addAll(['-vf', vfParts.join(',')]);
       }

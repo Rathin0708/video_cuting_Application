@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mediasplit_pro/data/services/job_runner.dart';
+import 'package:mediasplit_pro/domain/models/part_label_config.dart';
 import 'package:mediasplit_pro/domain/models/processing_job.dart';
 import 'package:mediasplit_pro/domain/models/watermark_config.dart';
 
@@ -112,6 +113,60 @@ void main() {
     // The temp watermark file is cleaned up once the job reaches a terminal state.
     final writtenPath = storage.writtenTextFiles.keys.single;
     expect(storage.deletedPaths, contains(writtenPath));
+  });
+
+  test('the part label rewrites its text file per clip: "Part1", then "Part2"', () async {
+    final runner = FakeFFmpegRunner();
+    final storage = FakeStorageAccessor();
+    final jobRunner = JobRunner(ffmpegRunner: runner, storageAccessor: storage);
+    final job = buildTestJob(
+      durationSeconds: 40,
+      splitSeconds: 20, // 2 clips
+      partLabelConfig: const PartLabelConfig(enabled: true),
+    );
+
+    final sub = jobRunner.run(job).listen((_) {});
+    await flushMicrotasks();
+
+    // Clip 1's command must already carry the part-label drawtext filter,
+    // and the file it reads from must hold "Part1" by the time ffmpeg runs.
+    expect(runner.startedArgs, hasLength(1));
+    final firstVf = runner.startedArgs[0][runner.startedArgs[0].indexOf('-vf') + 1];
+    expect(firstVf, contains('drawtext='));
+    expect(storage.textFileWriteHistory.map((e) => e.value), ['Part1']);
+
+    runner.processes[0].complete(0);
+    await flushMicrotasks();
+
+    expect(runner.startedArgs, hasLength(2), reason: 'clip 2 should have started after clip 1 finished');
+    expect(storage.textFileWriteHistory.map((e) => e.value), ['Part1', 'Part2']);
+    // Same file path rewritten each time, not a new file per clip.
+    expect(storage.textFileWriteHistory.map((e) => e.key).toSet(), hasLength(1));
+
+    runner.processes[1].complete(0);
+    await flushMicrotasks();
+    await sub.cancel();
+
+    // Cleaned up once the job reaches a terminal state.
+    final partLabelPath = storage.textFileWriteHistory.first.key;
+    expect(storage.deletedPaths, contains(partLabelPath));
+  });
+
+  test('the part label is not written or referenced when disabled — no behavior change', () async {
+    final runner = FakeFFmpegRunner();
+    final storage = FakeStorageAccessor();
+    final jobRunner = JobRunner(ffmpegRunner: runner, storageAccessor: storage);
+    final job = buildTestJob(durationSeconds: 20, splitSeconds: 20); // partLabelConfig defaults to disabled
+
+    final sub = jobRunner.run(job).listen((_) {});
+    await flushMicrotasks();
+    runner.processes[0].complete(0);
+    await flushMicrotasks();
+    await sub.cancel();
+
+    expect(storage.textFileWriteHistory, isEmpty);
+    // No re-encode is forced by a disabled part label — stream copy stays available.
+    expect(runner.startedArgs.single, contains('copy'));
   });
 
   test('cancel() stops the job after the in-flight clip and discards its partial output', () async {

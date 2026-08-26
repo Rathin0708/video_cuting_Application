@@ -2,6 +2,7 @@
 library;
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mediasplit_pro/core/platform/ffmpeg_binary_locator.dart';
@@ -12,6 +13,7 @@ import 'package:mediasplit_pro/data/services/batch_runner.dart';
 import 'package:mediasplit_pro/data/services/ffprobe_service.dart';
 import 'package:mediasplit_pro/data/services/job_runner.dart';
 import 'package:mediasplit_pro/domain/models/frame_config.dart';
+import 'package:mediasplit_pro/domain/models/part_label_config.dart';
 import 'package:mediasplit_pro/domain/models/processing_job.dart';
 import 'package:mediasplit_pro/domain/models/split_config.dart';
 import 'package:mediasplit_pro/domain/models/watermark_config.dart';
@@ -278,6 +280,81 @@ void main() {
   );
 
   test(
+    'frame + image watermark + part label all combined survive real ffmpeg (the full Phase 4 composition)',
+    () async {
+      // The trickiest filter-graph case in docs/WATERMARK_FRAME_PLACEMENT_PLAN.md
+      // §4.1: the frame stage spliced ahead of the image watermark's
+      // scale2ref/overlay graph, with the part label's drawtext spliced in
+      // after [outv] and becoming the new map target. Unit tests already
+      // verify the exact filter string this produces (Section 10); this
+      // proves real ffmpeg actually accepts and runs the combined graph,
+      // not just that the string looks plausible.
+      final tempDir = await Directory.systemTemp.createTemp('mediasplit_integration_full_');
+      addTearDown(() => tempDir.delete(recursive: true));
+
+      final sourcePath = await _generateTestVideo(locator, tempDir.path, durationSeconds: 4);
+      final media = await FFprobeService(WindowsFFprobeRunner(locator: locator)).analyze(sourcePath);
+
+      final watermarkPath = p.join(tempDir.path, 'watermark.png');
+      final generateWatermark = await Process.run(locator.ffmpegPath, [
+        '-y',
+        '-f', 'lavfi',
+        '-i', 'color=red:s=64x32',
+        '-frames:v', '1',
+        watermarkPath,
+      ]);
+      expect(generateWatermark.exitCode, 0, reason: 'watermark fixture generation failed: ${generateWatermark.stderr}');
+
+      final jobRunner = JobRunner(
+        ffmpegRunner: WindowsFFmpegRunner(locator: locator),
+        storageAccessor: WindowsStorageAccessor(),
+      );
+
+      const targetWidth = 480;
+      const targetHeight = 854;
+      final job = ProcessingJob(
+        id: 'integration-full-composition',
+        sourceFile: media,
+        outputFolder: p.join(tempDir.path, 'output'),
+        splitConfig: const SplitConfig(method: SplitMethod.byDuration, duration: Duration(seconds: 2)),
+        watermarkConfig: WatermarkConfig(
+          enabled: true,
+          type: WatermarkType.image,
+          imagePath: watermarkPath,
+          position: WatermarkPosition.topLeft,
+          scalePercent: 20,
+          opacity: 0.8,
+        ),
+        frameConfig: const FrameConfig(mode: FrameSizeMode.manual, manualWidth: targetWidth, manualHeight: targetHeight),
+        partLabelConfig: const PartLabelConfig(enabled: true),
+      );
+
+      final finalJob = await jobRunner.run(job).last;
+
+      expect(finalJob.status, JobStatus.completed);
+      expect(finalJob.failedFiles, isEmpty);
+      expect(finalJob.completedFiles.length, 2);
+
+      final ffprobeService = FFprobeService(WindowsFFprobeRunner(locator: locator));
+      for (final clipPath in finalJob.completedFiles) {
+        final clipMedia = await ffprobeService.analyze(clipPath);
+        expect(clipMedia.width, targetWidth);
+        expect(clipMedia.height, targetHeight);
+      }
+
+      // The part-label clips must differ from each other — different burned
+      // in text ("Part1" vs "Part2") on top of identical source frames —
+      // proving the per-clip text-file rewrite (Section 5) actually reached
+      // the rendered output, not just that ffmpeg accepted the graph.
+      final bytes = finalJob.completedFiles.map((p) => File(p).readAsBytesSync()).toList();
+      expect(_bytesEqual(bytes[0], bytes[1]), isFalse, reason: 'Part1 and Part2 clips should not be byte-identical');
+    },
+    skip: binariesPresent
+        ? false
+        : 'FFmpeg binaries not found in windows/ffmpeg/ — run scripts/fetch_ffmpeg.ps1 first',
+  );
+
+  test(
     'BatchRunner processes two real source files sequentially, never overlapping',
     () async {
       final tempDir = await Directory.systemTemp.createTemp('mediasplit_integration_batch_');
@@ -399,4 +476,12 @@ Future<String> _generateTestVideo(
     throw StateError('fixture generation failed: ${result.stderr}');
   }
   return path;
+}
+
+bool _bytesEqual(Uint8List a, Uint8List b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:mediasplit_pro/domain/models/frame_config.dart';
 import 'package:mediasplit_pro/domain/models/media_file.dart';
+import 'package:mediasplit_pro/domain/models/part_label_config.dart';
 import 'package:mediasplit_pro/domain/models/processing_job.dart';
 import 'package:mediasplit_pro/domain/models/split_config.dart';
 import 'package:mediasplit_pro/domain/models/watermark_config.dart';
@@ -65,9 +66,16 @@ class FakeStorageAccessor implements StorageAccessor {
   final List<String> deletedPaths = [];
   final List<String> ensuredDirs = [];
 
-  /// Path -> content of every [writeTextFile] call, e.g. for asserting the
-  /// watermark text-file fixture was written with the right content.
+  /// Path -> content of the *most recent* [writeTextFile] call to that
+  /// path, e.g. for asserting the watermark text-file fixture was written
+  /// with the right content.
   final Map<String, String> writtenTextFiles = {};
+
+  /// Every [writeTextFile] call, in order — unlike [writtenTextFiles] (which
+  /// only keeps the latest value per path), this captures the full sequence
+  /// of writes to the same path, e.g. for asserting the part label's
+  /// per-clip file is rewritten "Part1", "Part2", ... in order.
+  final List<MapEntry<String, String>> textFileWriteHistory = [];
 
   @override
   Future<String> ensureOutputDirectory(String requestedPath) async {
@@ -90,6 +98,7 @@ class FakeStorageAccessor implements StorageAccessor {
   @override
   Future<void> writeTextFile(String path, String content) async {
     writtenTextFiles[path] = content;
+    textFileWriteHistory.add(MapEntry(path, content));
   }
 }
 
@@ -126,6 +135,7 @@ ProcessingJob buildTestJob({
   String id = 'job-1',
   WatermarkConfig watermarkConfig = const WatermarkConfig(enabled: false),
   FrameConfig frameConfig = const FrameConfig(),
+  PartLabelConfig partLabelConfig = const PartLabelConfig(),
 }) {
   return ProcessingJob(
     id: id,
@@ -145,6 +155,7 @@ ProcessingJob buildTestJob({
     splitConfig: SplitConfig(method: SplitMethod.byDuration, duration: Duration(seconds: splitSeconds)),
     watermarkConfig: watermarkConfig,
     frameConfig: frameConfig,
+    partLabelConfig: partLabelConfig,
   );
 }
 

@@ -11,6 +11,7 @@ import '../../data/services/ffprobe_service.dart';
 import '../../data/services/job_runner.dart';
 import '../../domain/models/frame_config.dart';
 import '../../domain/models/media_file.dart';
+import '../../domain/models/part_label_config.dart';
 import '../../domain/models/processing_job.dart';
 import '../../domain/models/split_config.dart';
 import '../../domain/models/watermark_config.dart';
@@ -109,6 +110,10 @@ class WizardCubit extends Cubit<WizardState> {
     emit(state.copyWith(frameConfig: config));
   }
 
+  void setPartLabelConfig(PartLabelConfig config) {
+    emit(state.copyWith(partLabelConfig: config));
+  }
+
   void setOutputFolder(String folder) {
     emit(state.copyWith(outputFolder: folder));
   }
@@ -143,6 +148,7 @@ class WizardCubit extends Cubit<WizardState> {
       splitConfig: state.splitConfig,
       watermarkConfig: state.watermarkConfig,
       frameConfig: state.frameConfig,
+      partLabelConfig: state.partLabelConfig,
     );
 
     emit(state.copyWith(currentJob: job, clearDiskSpaceWarning: true));
@@ -184,6 +190,7 @@ class WizardCubit extends Cubit<WizardState> {
         splitConfig: state.splitConfig,
         watermarkConfig: state.watermarkConfig,
         frameConfig: state.frameConfig,
+        partLabelConfig: state.partLabelConfig,
       ));
     }
 

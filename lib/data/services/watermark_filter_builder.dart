@@ -1,3 +1,4 @@
+import '../../core/ffmpeg_filter_escaping.dart';
 import '../../domain/models/watermark_config.dart';
 
 class WatermarkFilterPlan {
@@ -140,15 +141,5 @@ class WatermarkFilterBuilder {
     };
   }
 
-  /// Escapes a filesystem path for embedding in a single-quoted filter value
-  /// (`fontfile='...'`, `textfile='...'`). Colons and backslashes need
-  /// backslash-escaping even inside the quotes — an unescaped `:` breaks
-  /// the bundled ffmpeg.exe's option-value parsing entirely (verified
-  /// directly against it). Both paths this builder uses are ones the app
-  /// controls (the hardcoded system font, and a temp file it wrote itself),
-  /// so unlike arbitrary watermark text there's no literal-quote case to
-  /// worry about here.
-  String _escapePath(String path) {
-    return path.replaceAll('\\', '/').replaceAll(':', r'\:');
-  }
+  String _escapePath(String path) => escapeFilterPath(path);
 }

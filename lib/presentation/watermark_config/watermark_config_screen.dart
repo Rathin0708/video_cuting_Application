@@ -22,8 +22,14 @@ class WatermarkConfigScreen extends StatelessWidget {
       builder: (context, state) {
         final config = state.watermarkConfig;
         final frameConfig = state.frameConfig;
+        final partLabelConfig = state.partLabelConfig;
         final mediaFile = state.mediaFile;
         final hasVideo = mediaFile != null && !mediaFile.isAudioOnly;
+        // The canvas's "frame" defaults to the source's own dimensions when
+        // frame customization is off — the part label still needs a
+        // coordinate space to be positioned within regardless of mode.
+        final (canvasFrameWidth, canvasFrameHeight) =
+            frameConfig.targetSize ?? (mediaFile?.width ?? 0, mediaFile?.height ?? 0);
         final isValid = !config.enabled ||
             (config.type == WatermarkType.text
                 ? (config.text?.trim().isNotEmpty ?? false)
@@ -80,16 +86,29 @@ class WatermarkConfigScreen extends StatelessWidget {
                         '1080 × 1920 (9:16)',
                         style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
-                    const SizedBox(height: 16),
-                    const Text('Placement', style: TextStyle(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 8),
-                    FrameCanvasEditor(
-                      frameConfig: frameConfig,
-                      sourceWidth: mediaFile.width,
-                      sourceHeight: mediaFile.height,
-                      onChanged: cubit.setFrameConfig,
-                    ),
                   ],
+                  const SizedBox(height: 16),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Show Part Number'),
+                    subtitle: const Text('Burns "Part1", "Part2", ... into each clip, positioned below.'),
+                    value: partLabelConfig.enabled,
+                    onChanged: (value) =>
+                        cubit.setPartLabelConfig(partLabelConfig.copyWith(enabled: value)),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('Placement', style: TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 8),
+                  FrameCanvasEditor(
+                    frameConfig: frameConfig,
+                    sourceWidth: mediaFile.width,
+                    sourceHeight: mediaFile.height,
+                    frameWidth: canvasFrameWidth,
+                    frameHeight: canvasFrameHeight,
+                    onChanged: cubit.setFrameConfig,
+                    partLabelConfig: partLabelConfig,
+                    onPartLabelChanged: cubit.setPartLabelConfig,
+                  ),
                   const SizedBox(height: 32),
                 ],
                 SwitchListTile(

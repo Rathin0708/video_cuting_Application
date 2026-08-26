@@ -143,6 +143,74 @@ void main() {
     expect(graph, isNot(contains('[1:v][0:v]')), reason: 'the original [0:v] reference must be rewritten, not left dangling');
   });
 
+  test('part label alone (no watermark, no frame) also switches to a re-encode with -vf', () {
+    final args = builder.buildSplitCommand(
+      inputPath: r'C:\videos\Lecture.mp4',
+      start: Duration.zero,
+      duration: const Duration(seconds: 20),
+      outputPath: r'C:\out\Lecture_001.mp4',
+      partLabelFilter: "drawtext=textfile='C:/Temp/partlabel.txt':x=10:y=20",
+    );
+
+    expect(args, isNot(contains('copy')));
+    expect(args, containsAllInOrder(['-c:v', 'libx264']));
+    final vfIndex = args.indexOf('-vf');
+    expect(vfIndex, greaterThanOrEqualTo(0));
+    expect(args[vfIndex + 1], contains('partlabel.txt'));
+  });
+
+  test('frame + text watermark + part label all chain into one -vf, part label last', () {
+    final framePlan = const FrameFilterBuilder().build(
+      const FrameConfig(mode: FrameSizeMode.instagramReel),
+      sourceWidth: 1920,
+      sourceHeight: 1080,
+    );
+    final watermarkPlan = const WatermarkFilterBuilder().build(
+      const WatermarkConfig(enabled: true, type: WatermarkType.text, text: 'RathTech'),
+      textFilePath: r'C:\Temp\wm.txt',
+    );
+    const partLabelFilter = "drawtext=textfile='C:/Temp/partlabel.txt':x=10:y=20";
+
+    final args = builder.buildSplitCommand(
+      inputPath: r'C:\videos\Lecture.mp4',
+      start: Duration.zero,
+      duration: const Duration(seconds: 20),
+      outputPath: r'C:\out\Lecture_001.mp4',
+      framePlan: framePlan,
+      watermarkPlan: watermarkPlan,
+      partLabelFilter: partLabelFilter,
+    );
+
+    final vf = args[args.indexOf('-vf') + 1];
+    expect(vf.indexOf('pad='), lessThan(vf.indexOf('wm.txt')),
+        reason: 'frame composition must happen before the watermark is drawn');
+    expect(vf.indexOf('wm.txt'), lessThan(vf.indexOf('partlabel.txt')),
+        reason: 'the part label must draw on top of everything else, last in the chain');
+  });
+
+  test('image watermark + part label: the label splices in after [outv] and becomes the new map target', () {
+    final watermarkPlan = const WatermarkFilterBuilder().build(
+      const WatermarkConfig(enabled: true, type: WatermarkType.image, imagePath: r'C:\logo.png'),
+      textFilePath: r'C:\Temp\wm.txt',
+    );
+    const partLabelFilter = "drawtext=textfile='C:/Temp/partlabel.txt':x=10:y=20";
+
+    final args = builder.buildSplitCommand(
+      inputPath: r'C:\videos\Lecture.mp4',
+      start: Duration.zero,
+      duration: const Duration(seconds: 20),
+      outputPath: r'C:\out\Lecture_001.mp4',
+      watermarkPlan: watermarkPlan,
+      partLabelFilter: partLabelFilter,
+    );
+
+    final graph = args[args.indexOf('-filter_complex') + 1];
+    expect(graph, contains('[outv]$partLabelFilter[labeled]'));
+    expect(args, containsAllInOrder(['-map', '[labeled]', '-map', '0:a?']));
+    expect(args, isNot(containsAllInOrder(['-map', '[outv]'])),
+        reason: 'the map target must switch to the labeled output, not still map the pre-label one');
+  });
+
   test('arguments never embed a shell string — filenames with spaces stay one array element', () {
     final args = builder.buildSplitCommand(
       inputPath: r'C:\my videos\Lecture (final).mp4',

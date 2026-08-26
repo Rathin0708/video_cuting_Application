@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../domain/models/frame_config.dart';
 import '../../domain/models/media_file.dart';
+import '../../domain/models/part_label_config.dart';
 import '../../domain/models/processing_job.dart';
 import '../../domain/models/split_config.dart';
 import '../../domain/models/watermark_config.dart';
@@ -22,6 +23,7 @@ class WizardState extends Equatable {
     ),
     this.watermarkConfig = const WatermarkConfig(),
     this.frameConfig = const FrameConfig(),
+    this.partLabelConfig = const PartLabelConfig(),
     this.outputFolder,
     this.currentJob,
     this.diskSpaceWarning,
@@ -47,6 +49,7 @@ class WizardState extends Equatable {
   final SplitConfig splitConfig;
   final WatermarkConfig watermarkConfig;
   final FrameConfig frameConfig;
+  final PartLabelConfig partLabelConfig;
   final String? outputFolder;
 
   /// Populated once processing starts (Phase 8). Null means no job has run yet.
@@ -81,6 +84,7 @@ class WizardState extends Equatable {
     SplitConfig? splitConfig,
     WatermarkConfig? watermarkConfig,
     FrameConfig? frameConfig,
+    PartLabelConfig? partLabelConfig,
     String? outputFolder,
     ProcessingJob? currentJob,
     String? diskSpaceWarning,
@@ -99,6 +103,7 @@ class WizardState extends Equatable {
       splitConfig: splitConfig ?? this.splitConfig,
       watermarkConfig: watermarkConfig ?? this.watermarkConfig,
       frameConfig: frameConfig ?? this.frameConfig,
+      partLabelConfig: partLabelConfig ?? this.partLabelConfig,
       outputFolder: outputFolder ?? this.outputFolder,
       currentJob: currentJob ?? this.currentJob,
       diskSpaceWarning:
@@ -117,6 +122,7 @@ class WizardState extends Equatable {
         splitConfig,
         watermarkConfig,
         frameConfig,
+        partLabelConfig,
         outputFolder,
         currentJob,
         diskSpaceWarning,
