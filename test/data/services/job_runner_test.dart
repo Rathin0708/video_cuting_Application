@@ -115,7 +115,7 @@ void main() {
     expect(storage.deletedPaths, contains(writtenPath));
   });
 
-  test('the part label rewrites its text file per clip: "Part1", then "Part2"', () async {
+  test('the part label rewrites its text file per clip: "Part - 1", then "Part - 2"', () async {
     final runner = FakeFFmpegRunner();
     final storage = FakeStorageAccessor();
     final jobRunner = JobRunner(ffmpegRunner: runner, storageAccessor: storage);
@@ -129,17 +129,17 @@ void main() {
     await flushMicrotasks();
 
     // Clip 1's command must already carry the part-label drawtext filter,
-    // and the file it reads from must hold "Part1" by the time ffmpeg runs.
+    // and the file it reads from must hold "Part - 1" by the time ffmpeg runs.
     expect(runner.startedArgs, hasLength(1));
     final firstVf = runner.startedArgs[0][runner.startedArgs[0].indexOf('-vf') + 1];
     expect(firstVf, contains('drawtext='));
-    expect(storage.textFileWriteHistory.map((e) => e.value), ['Part1']);
+    expect(storage.textFileWriteHistory.map((e) => e.value), ['Part - 1']);
 
     runner.processes[0].complete(0);
     await flushMicrotasks();
 
     expect(runner.startedArgs, hasLength(2), reason: 'clip 2 should have started after clip 1 finished');
-    expect(storage.textFileWriteHistory.map((e) => e.value), ['Part1', 'Part2']);
+    expect(storage.textFileWriteHistory.map((e) => e.value), ['Part - 1', 'Part - 2']);
     // Same file path rewritten each time, not a new file per clip.
     expect(storage.textFileWriteHistory.map((e) => e.key).toSet(), hasLength(1));
 

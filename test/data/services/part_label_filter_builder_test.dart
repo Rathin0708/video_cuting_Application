@@ -17,10 +17,10 @@ void main() {
     expect(filter, isNull);
   });
 
-  test('textFor produces the literal "PartN" — no space, no padding', () {
-    expect(builder.textFor(1), 'Part1');
-    expect(builder.textFor(2), 'Part2');
-    expect(builder.textFor(42), 'Part42');
+  test('textFor produces "Part - N" — spaced around the dash, no zero-padding', () {
+    expect(builder.textFor(1), 'Part - 1');
+    expect(builder.textFor(2), 'Part - 2');
+    expect(builder.textFor(42), 'Part - 42');
   });
 
   test('builds a drawtext filter reading from the textfile, positioned by percent of the canvas', () {

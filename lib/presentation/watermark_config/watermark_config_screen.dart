@@ -91,7 +91,7 @@ class WatermarkConfigScreen extends StatelessWidget {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Show Part Number'),
-                    subtitle: const Text('Burns "Part1", "Part2", ... into each clip, positioned below.'),
+                    subtitle: const Text('Burns "Part - 1", "Part - 2", ... into each clip, positioned below.'),
                     value: partLabelConfig.enabled,
                     onChanged: (value) =>
                         cubit.setPartLabelConfig(partLabelConfig.copyWith(enabled: value)),

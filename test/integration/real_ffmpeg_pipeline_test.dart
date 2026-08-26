@@ -343,11 +343,12 @@ void main() {
       }
 
       // The part-label clips must differ from each other — different burned
-      // in text ("Part1" vs "Part2") on top of identical source frames —
+      // in text ("Part - 1" vs "Part - 2") on top of identical source frames —
       // proving the per-clip text-file rewrite (Section 5) actually reached
       // the rendered output, not just that ffmpeg accepted the graph.
       final bytes = finalJob.completedFiles.map((p) => File(p).readAsBytesSync()).toList();
-      expect(_bytesEqual(bytes[0], bytes[1]), isFalse, reason: 'Part1 and Part2 clips should not be byte-identical');
+      expect(_bytesEqual(bytes[0], bytes[1]), isFalse,
+          reason: '"Part - 1" and "Part - 2" clips should not be byte-identical');
     },
     skip: binariesPresent
         ? false

@@ -30,7 +30,7 @@ void main() {
     )));
 
     expect(find.text('Instagram Reel (1080 × 1920)'), findsOneWidget);
-    expect(find.text('Enabled ("Part1", "Part2", ...)'), findsOneWidget);
+    expect(find.text('Enabled ("Part - 1", "Part - 2", ...)'), findsOneWidget);
   });
 
   testWidgets('manual frame size shows the exact configured dimensions', (tester) async {

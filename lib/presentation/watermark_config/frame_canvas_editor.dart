@@ -12,7 +12,7 @@ import '../../domain/models/part_label_config.dart';
 /// frame and an inner black box for the source video's real aspect ratio,
 /// positioned/scaled/rotated exactly as [FramePlacementMath] (shared with
 /// [FrameFilterBuilder]) computes it, plus (when enabled) a draggable
-/// "Part1" preview for the auto part-number label — what's drawn here can
+/// "Part - 1" preview for the auto part-number label — what's drawn here can
 /// never drift from what FFmpeg actually renders.
 ///
 /// [frameWidth]/[frameHeight] are supplied by the caller rather than derived
@@ -174,7 +174,7 @@ class _FrameCanvasEditorState extends State<FrameCanvasEditor> {
                             partLabelConfig.yPercent * 2 - 1,
                           ),
                           child: Text(
-                            'Part1',
+                            'Part - 1',
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: partLabelConfig.opacity),
                               fontSize: (partLabelConfig.fontSize / frameHeight * canvasHeight).clamp(10, 28),
@@ -192,7 +192,7 @@ class _FrameCanvasEditorState extends State<FrameCanvasEditor> {
         const SizedBox(height: 8),
         Text(
           partLabelConfig.enabled
-              ? 'Drag to move  •  Scroll to zoom (${(frameConfig.scale * 100).round()}%)  •  drag near "Part1" to move the label'
+              ? 'Drag to move  •  Scroll to zoom (${(frameConfig.scale * 100).round()}%)  •  drag near "Part - 1" to move the label'
               : 'Drag to move  •  Scroll to zoom (${(frameConfig.scale * 100).round()}%)',
           style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 12),
         ),

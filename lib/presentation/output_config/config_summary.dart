@@ -35,7 +35,7 @@ class ConfigSummary extends StatelessWidget {
         ? '${watermarkConfig.type.name} watermark, ${watermarkConfig.position.name}, '
             '${(watermarkConfig.opacity * 100).round()}% opacity'
         : 'Disabled';
-    final partLabelDescription = partLabelConfig.enabled ? 'Enabled ("Part1", "Part2", ...)' : 'Disabled';
+    final partLabelDescription = partLabelConfig.enabled ? 'Enabled ("Part - 1", "Part - 2", ...)' : 'Disabled';
 
     return Card(
       child: Padding(

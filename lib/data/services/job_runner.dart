@@ -90,8 +90,8 @@ class JobRunner {
     }
 
     // Unlike the watermark's text, the part label's text file is rewritten
-    // once *per clip* inside the loop below — "Part1", "Part2", ... — since
-    // it must differ for every clip of the same job
+    // once *per clip* inside the loop below — "Part - 1", "Part - 2", ... —
+    // since it must differ for every clip of the same job
     // (docs/WATERMARK_FRAME_PLACEMENT_PLAN.md §5). The path itself, and the
     // filter string referencing it, are still only computed once.
     final partLabelPath = p.join(Directory.systemTemp.path, 'mediasplit_pro_partlabel_${initialJob.id}.txt');

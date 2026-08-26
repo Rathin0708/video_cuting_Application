@@ -1,7 +1,7 @@
 import '../../core/ffmpeg_filter_escaping.dart';
 import '../../domain/models/part_label_config.dart';
 
-/// Builds the FFmpeg `drawtext` filter for the auto-incrementing "PartN"
+/// Builds the FFmpeg `drawtext` filter for the auto-incrementing "Part - N"
 /// label (docs/WATERMARK_FRAME_PLACEMENT_PLAN.md §4.3) — a second,
 /// independent overlay from the main watermark, since it has its own
 /// enabled flag, its own position, and (per §5) its own per-clip dynamic
@@ -20,7 +20,7 @@ class PartLabelFilterBuilder {
   /// clips of the same job; the position/size/opacity filter string itself
   /// stays constant across every clip (see `JobRunner`, which rewrites the
   /// text file's *content* per clip but builds this filter string once).
-  String textFor(int clipIndex) => 'Part$clipIndex';
+  String textFor(int clipIndex) => 'Part - $clipIndex';
 
   /// Returns null when the label is disabled — callers should skip adding
   /// this stage entirely. [canvasWidth]/[canvasHeight] are the *final*

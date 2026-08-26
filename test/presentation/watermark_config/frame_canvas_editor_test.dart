@@ -67,7 +67,7 @@ void main() {
   testWidgets('the part label preview is hidden when disabled', (tester) async {
     await tester.pumpWidget(harness());
 
-    expect(find.text('Part1'), findsNothing);
+    expect(find.text('Part - 1'), findsNothing);
     expect(find.byKey(const Key('partLabelGestureDetector')), findsNothing);
   });
 
@@ -80,7 +80,7 @@ void main() {
       onPartLabelChanged: (config) => updatedLabel = config,
     ));
 
-    expect(find.text('Part1'), findsOneWidget);
+    expect(find.text('Part - 1'), findsOneWidget);
 
     // Starting the drag ON the label preview (rather than elsewhere on the
     // canvas) must route to the label, not the video box underneath it —
@@ -89,7 +89,7 @@ void main() {
     // text itself is intentionally non-hit-testable (IgnorePointer) so the
     // shared detector underneath is what actually receives the drag —
     // `find.text` is only used here to locate its on-screen position.
-    await tester.drag(find.text('Part1'), const Offset(20, -30), warnIfMissed: false);
+    await tester.drag(find.text('Part - 1'), const Offset(20, -30), warnIfMissed: false);
     await tester.pump();
 
     final label = updatedLabel;

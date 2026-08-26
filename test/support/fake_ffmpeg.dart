@@ -74,7 +74,7 @@ class FakeStorageAccessor implements StorageAccessor {
   /// Every [writeTextFile] call, in order — unlike [writtenTextFiles] (which
   /// only keeps the latest value per path), this captures the full sequence
   /// of writes to the same path, e.g. for asserting the part label's
-  /// per-clip file is rewritten "Part1", "Part2", ... in order.
+  /// per-clip file is rewritten "Part - 1", "Part - 2", ... in order.
   final List<MapEntry<String, String>> textFileWriteHistory = [];
 
   @override
