@@ -78,6 +78,8 @@ class OutputConfigScreen extends StatelessWidget {
                       : state.selectedFileName,
                   splitConfig: state.splitConfig,
                   watermarkConfig: state.watermarkConfig,
+                  frameConfig: state.frameConfig,
+                  partLabelConfig: state.partLabelConfig,
                 ),
               ],
             ),

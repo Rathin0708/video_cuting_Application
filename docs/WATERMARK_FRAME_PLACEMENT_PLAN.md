@@ -286,7 +286,7 @@ Every row below is implemented and merged.
 | `test/data/services/job_runner_test.dart` | Part label's text file rewritten "Part1" then "Part2" across clips, same path each time, cleaned up at job end; disabled label changes nothing (stream copy still available). | 3 |
 | `test/integration/real_ffmpeg_pipeline_test.dart` | Manual frame size + `scale=1.3` (crop path) + off-center offset + 15° rotation, `ffprobe`-verified exact dimensions; frame + image watermark + part label all combined, `ffprobe`-verified dimensions *and* byte-different Part1/Part2 clips. | 1 + 3/4 |
 | `test/presentation/watermark_config/frame_canvas_editor_test.dart` | Drag moves the video offset; rotation slider updates `rotationDegrees`; the label preview is hidden when disabled and, when enabled, a drag starting on it moves the label (not the video) while a drag starting elsewhere still moves the video. | 2 + 3 |
-| `lib/presentation/output_config/config_summary.dart` | Show the chosen frame size / part-label state in the review screen. | Not done — deferred, low-risk polish, no functional gap. |
+| `lib/presentation/output_config/config_summary.dart` | Shows the chosen frame size (`Original (no resize)` / `Instagram Reel (1080 × 1920)` / `Manual (W × H)`) and part-label state (`Disabled` / `Enabled ("Part1", "Part2", ...)`) as two extra rows in the Output & Review screen's summary card. | **Done.** |
 
 ---
 
