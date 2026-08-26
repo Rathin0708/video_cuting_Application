@@ -1,6 +1,6 @@
 # Watermark Frame & Placement Editor — Feature Plan
 
-**Status:** v1.2 — Phase 1 implemented and verified (Section 7/8); Phases 2–4 are still planning only.
+**Status:** v1.3 — Phases 1 and 2 implemented and verified (Section 7/8); Phases 3–4 (the auto Part-N label) are still planning only.
 **Companion to:** `docs/MEDIASPLIT_PRO_MASTER_SPEC.md` (this document extends Section 7 `WatermarkService`, Section 8 `WatermarkConfig`, and Section 9's wizard flow; it does not replace them).
 **Trigger:** User request to (1) let a split job target a specific output frame size (original / Instagram Reel / manual) with a visual drag-zoom-rotate placement editor for where the source video sits inside that frame, and (2) add an independent, auto-incrementing "Part1/Part2/.../PartN" text label burned into each clip, positioned on the same visual editor.
 
@@ -174,7 +174,7 @@ padX = x - unionLeft;  padY = y - unionTop
 cropX = -unionLeft;    cropY = -unionTop
 ```
 
-This exact formula is implemented **once**, as a pure, unit-tested function (`lib/core/frame_placement_math.dart`, `FramePlacementMath.compute`), and used by *both* `FrameFilterBuilder` (to build the `rotate`/`scale`/`pad`/`crop` filter args) and, in Phase 2, the canvas widget (Section 6, to lay out the black box on screen and to convert a drag/pinch/rotate gesture back into `offsetXPercent`/`offsetYPercent`/`scale`/`rotationDegrees`). Duplicating this math between UI and FFmpeg command building is exactly the kind of drift that would make "what you see" stop matching "what you get" — it must be one function, not two. Since the user confirmed free-angle rotation is required (Section 9), this math cannot take the 90°-multiple shortcut (simple width/height swap) — it has to do the full trigonometric bounding-box calculation for every angle, which is also why this is called out as the feature's main added complexity (Section 11). Verified end to end against the real bundled ffmpeg.exe (Section 10): a manual frame size with `scale=1.3` (zoomed in past the natural fit, exercising the crop path), an off-center offset, and a 15° rotation all produced clips whose `ffprobe`-reported dimensions matched the target frame exactly.
+This exact formula is implemented **once**, as a pure, unit-tested function (`lib/core/frame_placement_math.dart`, `FramePlacementMath.compute`), and used by *both* `FrameFilterBuilder` (to build the `rotate`/`scale`/`pad`/`crop` filter args) and `FrameCanvasEditor` (Section 6, to lay out the black box on screen and to convert a drag/scroll/rotate-slider interaction back into `offsetXPercent`/`offsetYPercent`/`scale`/`rotationDegrees`). Duplicating this math between UI and FFmpeg command building is exactly the kind of drift that would make "what you see" stop matching "what you get" — it must be one function, not two. Since the user confirmed free-angle rotation is required (Section 9), this math cannot take the 90°-multiple shortcut (simple width/height swap) — it has to do the full trigonometric bounding-box calculation for every angle, which is also why this is called out as the feature's main added complexity (Section 11). Verified end to end against the real bundled ffmpeg.exe (Section 10): a manual frame size with `scale=1.3` (zoomed in past the natural fit, exercising the crop path), an off-center offset, and a 15° rotation all produced clips whose `ffprobe`-reported dimensions matched the target frame exactly.
 
 ### 4.3 Part-label filter (per clip)
 
@@ -229,20 +229,23 @@ Cleanup: the same `finally` block that already deletes `watermarkTextPath` after
 
 ## 6. Presentation Layer — the Canvas Editor
 
-### 6.1 Lives inside the existing `WatermarkConfigScreen` — no new wizard step
+### 6.1 Lives inside the existing `WatermarkConfigScreen` — no new wizard step ✅ Done
 
 Confirmed in Section 9: frame placement, the main watermark, and the part label all belong on **one combined screen**, not a separate wizard step. The wizard flow is unchanged from today:
 
 `Home → Media Details → Split Configuration → Watermark Configuration → Output Configuration → Processing → Results`
 
-`WatermarkConfigScreen` (`lib/presentation/watermark_config/watermark_config_screen.dart`) grows a new section, above the existing "Enable Watermark" switch: a frame-size selector (`SegmentedButton` for Original / Instagram Reel / Manual, plus width/height fields when Manual is picked) and, once a non-Original frame is chosen, the `FrameCanvasEditor` itself. The existing watermark controls (text/image, position grid, opacity, scale sliders) stay exactly where they are, further down the same screen — the canvas at the top reflects the watermark's position/text too (Section 6.3), so keeping everything in one scrollable screen means every control that affects "what does my clip look like" is visible together, at the cost of a longer single screen rather than a shorter multi-step wizard. Given the screen is already wrapped in a `SingleChildScrollView`, a longer screen is a straightforward extension, not a redesign.
+`WatermarkConfigScreen` (`lib/presentation/watermark_config/watermark_config_screen.dart`) grows a Frame Size section above the existing "Enable Watermark" switch: a frame-size selector (`SegmentedButton` for Original / Instagram Reel / Manual, plus width/height fields when Manual is picked) and, once a non-Original frame is chosen, `FrameCanvasEditor`. The whole section is hidden when the selected file has no video stream (audio-only) — there's nothing to frame — matching `JobRunner`'s own guard (Section 5's sibling logic in the job pipeline: the frame stage is skipped for audio-only sources regardless of `FrameConfig.mode`). The existing watermark controls (text/image, position grid, opacity, scale sliders) stay exactly where they are, further down the same screen.
 
-### 6.2 New widget: `FrameCanvasEditor` (`lib/presentation/watermark_config/frame_canvas_editor.dart`)
+### 6.2 `FrameCanvasEditor` (`lib/presentation/watermark_config/frame_canvas_editor.dart`) ✅ Done — desktop input, not touch gestures
 
-- Outer `Container`: fixed on-screen size (e.g. 320×320 logical pixels, or width-constrained with height derived from the target frame's aspect ratio) representing the target frame, border drawn, background = the app's neutral surface color (not black — black is reserved for the video box so the two are visually distinct).
-- Inner `Positioned`/`Transform` black box: size and position computed via Section 4.2's shared math, translated from "frame pixels" to "on-screen pixels" by a single scale factor (`onScreenBoxSize / frameConfig.targetSize`), and rotated on screen via `Transform.rotate` using the same `rotationDegrees` value that drives the FFmpeg `rotate` filter.
-- Gesture handling: a single `GestureDetector` with `onScaleStart`/`onScaleUpdate` — Flutter's scale gesture already reports pan (focal-point delta), pinch-zoom (`scale`), and two-finger rotation (`rotation`) in one unified callback, which is exactly the "drag, zoom in/out, rotate" set the request asks for, without stitching together three separate recognizers. `onScaleUpdate`'s `details.scale`/`details.rotation`/focal-point delta are converted back into `offsetXPercent`/`offsetYPercent`/`scale`/`rotationDegrees` deltas — confirmed free-angle (Section 9), so `rotationDegrees` is applied continuously, with no snapping to 90° steps — and pushed via `cubit.setFrameConfig(...)`.
-- No separate "Fit"/"Fill" quick-action buttons for V1 (confirmed in Section 9: the user directly drags/zooms the video into place themselves) — `scale` simply starts at `1.0` (natural fit, matching `fitScale` from Section 4.2) and the user adjusts from there via the same gesture.
+- Outer `Container`: fixed on-screen size (280 logical pixels on the longer side, the other side derived from the target frame's aspect ratio) representing the target frame, border drawn, background = the app's neutral surface color (not black — black is reserved for the video box so the two are visually distinct), `clipBehavior: Clip.hardEdge` so a zoomed-in video visually overflows and gets clipped on screen exactly like the real `crop` filter will clip it in the rendered output.
+- Inner black box (`ColoredBox` inside `Transform.rotate` inside `Positioned`): sized as `sourceWidth/Height * FramePlacement.renderedScale * pixelsPerFrameUnit` (the *unrotated* video rectangle, scaled — see `FramePlacement.renderedScale`'s doc comment for why rotating this on screen afterward produces the same bounding box FFmpeg's rotate-then-scale filter order does), centered at `(offsetXPercent, offsetYPercent) * canvasSize`.
+- **Revised from the original sketch**: this is a mouse/keyboard Windows desktop app, not a touchscreen — a single mouse pointer cannot drive simultaneous pinch-zoom or two-finger rotation the way `GestureDetector.onScaleUpdate` expects (`details.scale`/`details.rotation` would just stay at their identity values under mouse input). The desktop-native equivalents are used instead, still fully satisfying "drag, zoom in/out, rotate":
+  - **Drag** → `GestureDetector.onPanUpdate` moves `offsetXPercent`/`offsetYPercent` (mouse-drag-compatible; also works with touch/pen).
+  - **Zoom in/out** → `Listener.onPointerSignal` catching `PointerScrollEvent` (mouse wheel) adjusts `scale`, clamped to `[0.2, 8.0]`.
+  - **Rotate** → a `Slider` (-180° to 180°) below the canvas updates `rotationDegrees` continuously — still fully free-angle (Section 9), just via a control a mouse can drive precisely, rather than a rotation-handle-drag gesture that would need custom hit-testing to build reliably.
+- No separate "Fit"/"Fill" quick-action buttons (confirmed in Section 9: the user directly drags/scrolls the video into place themselves) — `scale` simply starts at `1.0` (natural fit, matching `fitScale` from Section 4.2) and the user adjusts from there.
 
 ### 6.3 Part-label overlay on the same canvas
 
@@ -256,7 +259,7 @@ The black box is a **placeholder rectangle**, not a live video thumbnail — mat
 
 ## 7. Summary of Every File Touched
 
-Phase 1 (Section 8) is now implemented and merged; rows are marked accordingly. Phase 2/3 rows describe what's still ahead.
+Phases 1 and 2 (Section 8) are now implemented and merged; rows are marked accordingly. Phase 3/4 rows describe what's still ahead.
 
 | File | Change | Status |
 |---|---|---|
@@ -268,18 +271,14 @@ Phase 1 (Section 8) is now implemented and merged; rows are marked accordingly. 
 | `lib/data/services/ffmpeg_command_builder.dart` | Takes an optional `framePlan`; chains frame + text-watermark into one `-vf`, or splices the frame stage into the image-watermark's `filter_complex` graph ahead of its `overlay` step; stream-copy fast path now requires *both* `watermarkPlan` and `framePlan` to be absent. | **Done (Phase 1)** — this also covers the frame+image-watermark composition originally scoped for Phase 4 (Section 4.1), since the general chaining approach made it no extra work. Part-label splicing (Phase 3) is the remaining composition piece. |
 | `lib/data/services/job_runner.dart` | Builds the frame plan (skipped for audio-only sources) and passes it through; hardware-encoder detection now triggers on frame customization too, not just watermarking. | **Done (Phase 1)** for the frame plan; per-clip part-label text file write is Phase 3. |
 | `lib/presentation/wizard/wizard_state.dart` / `wizard_cubit.dart` | `frameConfig` field + `setFrameConfig`. | **Done (Phase 1).** |
-| `lib/presentation/watermark_config/watermark_config_screen.dart` | Gains a Frame Size section (mode selector, manual width/height, and — Phase 1's plain numeric fields, not yet the gesture canvas — offset%/scale/rotation) above the existing watermark controls (Section 6.1). No new wizard step. | **Done (Phase 1)**, using numeric fields; Phase 2 replaces those fields with `FrameCanvasEditor`. |
-| `lib/presentation/watermark_config/frame_canvas_editor.dart` | Gesture-driven canvas widget. | Phase 2. |
-| `test/core/frame_placement_math_test.dart` | Pure math unit tests (letterbox, rotation-fixes-mismatch, zoom-crop, off-center offset cases). | **Done (Phase 1).** |
+| `lib/presentation/watermark_config/watermark_config_screen.dart` | Gains a Frame Size section (mode selector, manual width/height, `FrameCanvasEditor`) above the existing watermark controls (Section 6.1), hidden entirely for audio-only sources. No new wizard step. | **Done (Phase 1 + 2).** |
+| `lib/presentation/watermark_config/frame_canvas_editor.dart` | Drag/scroll/rotate-slider canvas widget (Section 6.2 — desktop input, not touch gestures). | **Done (Phase 2).** |
+| `test/core/frame_placement_math_test.dart` | Pure math unit tests (letterbox, rotation-fixes-mismatch, zoom-crop, off-center offset cases, `renderedScale`). | **Done (Phase 1 + 2).** |
 | `test/data/services/frame_filter_builder_test.dart` | Filter-string assembly per frame mode, rotation on/off, stage ordering. | **Done (Phase 1).** |
 | `test/data/services/ffmpeg_command_builder_test.dart` | Frame-alone, frame+text, and frame+image-watermark composition cases. | **Done (Phase 1).** |
 | `test/integration/real_ffmpeg_pipeline_test.dart` | Manual frame size + `scale=1.3` (exercises the crop path) + off-center offset + 15° rotation; asserts `ffprobe`-reported output dimensions match the target exactly. | **Done (Phase 1).** |
-| `lib/presentation/watermark_config/frame_canvas_editor.dart` | **New** gesture-driven canvas widget. |
-| `lib/presentation/wizard/wizard_cubit.dart` / `wizard_state.dart` | New fields + `setFrameConfig`/`setPartLabelConfig` — no navigation changes needed since there's no new screen. |
-| `lib/presentation/output_config/config_summary.dart` | Show the chosen frame size / part-label state in the review screen. |
-| `test/core/frame_placement_math_test.dart` | **New.** Pure math unit tests. |
-| `test/data/services/*` | New/extended unit tests for the frame + part-label filter stages. |
-| `test/integration/real_ffmpeg_pipeline_test.dart` | New case: manual frame size + offset/scale + part label, assert output resolution via `ffprobe` matches the target exactly. |
+| `test/presentation/watermark_config/frame_canvas_editor_test.dart` | Drag moves the offset in the expected direction; rotation slider updates `rotationDegrees`; Original mode renders nothing. | **Done (Phase 2).** |
+| `lib/presentation/output_config/config_summary.dart` | Show the chosen frame size / part-label state in the review screen. | Not yet done — deferred, low-risk polish. |
 
 ---
 
@@ -288,7 +287,7 @@ Phase 1 (Section 8) is now implemented and merged; rows are marked accordingly. 
 Each phase ships as something real and testable on its own, matching this project's existing phase philosophy (`MEDIASPLIT_PRO_MASTER_SPEC.md` Section 3):
 
 - **Phase 1 — Frame pipeline, no visual editor. ✅ Done.** `FrameConfig`, the percent↔pixel math (including the rotated-bounding-box math and the pad/crop union formula, Section 4.2 — built correctly from the start since free-angle rotation is a confirmed requirement, not deferred), and the FFmpeg `rotate`/`scale`/`pad`/`crop` chain, exposed through *plain numeric fields* (Width/Height when Manual, Offset X/Y %, Scale, Rotation °) instead of a gesture canvas. The frame+image-watermark `filter_complex` composition (originally Phase 4) turned out to be no extra work once the general chaining was in place, so it's done too. Frame size presets: Original, Instagram Reel — no other presets needed (Section 9). Verified against the real bundled ffmpeg.exe: a manual frame size with `scale=1.3` (exercising the crop-past-bounds path), an off-center offset, and a 15° rotation all produced clips whose `ffprobe`-reported dimensions matched the target exactly.
-- **Phase 2 — Visual canvas editor.** Replace Phase 1's numeric fields with `FrameCanvasEditor` inside `WatermarkConfigScreen` (drag/pinch/free-rotate), reusing the same underlying `FrameConfig` and math untouched — a pure UI swap on top of an already-correct pipeline.
+- **Phase 2 — Visual canvas editor. ✅ Done.** Replaced Phase 1's Offset X/Y/Scale/Rotation numeric fields (the Width/Height fields for Manual mode stay, since those aren't a placement concept) with `FrameCanvasEditor` inside `WatermarkConfigScreen`, reusing the same underlying `FrameConfig` and `FramePlacementMath` untouched — a UI swap on top of an already-correct pipeline. Adapted for this being a mouse/keyboard desktop app rather than a touchscreen (Section 6.2): drag to reposition, mouse-wheel scroll to zoom, and a rotation slider — still fully free-angle, just not gesture-driven, since a single mouse pointer can't drive simultaneous pinch/rotate the way a touch gesture would.
 - **Phase 3 — Part-number label.** `PartLabelConfig`, the per-clip text-file change in `JobRunner` (Section 5), and its draggable overlay on the Phase 2 canvas.
 - **Phase 4 — Full composition.** Image watermark + frame stage together is already done (folded into Phase 1, Section 7) — what's left here is adding the part label into that same `filter_complex` graph once Phase 3 exists, so all three (frame, image/text watermark, part label) can be active simultaneously, per Section 9's confirmation that they need to combine.
 
@@ -313,7 +312,7 @@ Every question raised in the v1.0 draft has been answered directly; this section
 - **Filter-string building**: extend `watermark_filter_builder_test.dart` (or new `frame_filter_builder_test.dart`) — assert exact `rotate`/`scale`/`pad` filter arguments for each frame mode, verify stage ordering (frame → watermark → part-label) in the combined string, and specifically verify the `rotate` filter's `ow=rotw(...)`/`oh=roth(...)` expressions are present so corners never get silently clipped.
 - **JobRunner**: new test asserting the part-label temp file is rewritten with `"Part1"`, `"Part2"`, … across successive clips of one job (extending the existing `FakeStorageAccessor.writtenTextFiles`, which already records every write — see the recently-added watermark-textfile test in `job_runner_test.dart` for the pattern to follow), and that both temp files (watermark + part label) are cleaned up in `finally`.
 - **Real ffmpeg integration**: a manual-frame-size job (e.g. 720×1280) with a non-1.0 scale and non-center offset; assert `finalJob.status == completed` and that `ffprobe`-ing a completed clip reports exactly the target width/height — the strongest possible proof the pipeline math is right, following this project's existing "verify against the real bundled ffmpeg.exe" discipline (already used for the watermark escaping and hardware-encoder fixes).
-- **Widget test**: `FrameCanvasEditor` — simulate a drag gesture, assert the emitted `FrameConfig.offsetXPercent`/`offsetYPercent` moved in the expected direction and by a magnitude consistent with Section 4.2's math.
+- **Widget test** (`test/presentation/watermark_config/frame_canvas_editor_test.dart` — done): drag moves `offsetXPercent`/`offsetYPercent` in the expected direction (both left/up and right/down cases); the rotation slider updates `rotationDegrees`; Original mode renders nothing (no gesture detector, no slider).
 
 ---
 

@@ -16,8 +16,14 @@ void main() {
 
     expect(placement.rotatedWidth, 1920);
     expect(placement.rotatedHeight, 1080);
+    expect(placement.renderedScale, closeTo(0.5625, 0.0001)); // 1080 / 1920
     expect(placement.renderedWidth, 1080, reason: 'the narrower dimension of the frame is the fit-limiting one');
     expect(placement.renderedHeight, 608); // 1080 * (1080/1920) = 607.5, rounds to 608
+    // renderedScale is meant to size the *unrotated* source rectangle for a
+    // renderer (Phase 2's canvas widget) — with no rotation, that's just the
+    // source's own dimensions scaled uniformly, matching renderedWidth/Height.
+    expect((1920 * placement.renderedScale).round(), placement.renderedWidth);
+    expect((1080 * placement.renderedScale).round(), placement.renderedHeight);
     expect(placement.padX, 0);
     expect(placement.padY, 656); // (1920 - 607.5) / 2, rounded
     expect(placement.padWidth, 1080);

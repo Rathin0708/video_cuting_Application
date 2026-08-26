@@ -9,6 +9,7 @@ class FramePlacement {
   const FramePlacement({
     required this.rotatedWidth,
     required this.rotatedHeight,
+    required this.renderedScale,
     required this.renderedWidth,
     required this.renderedHeight,
     required this.padWidth,
@@ -22,6 +23,17 @@ class FramePlacement {
   /// The source's own bounding box after rotation, before any frame-fit scaling.
   final int rotatedWidth;
   final int rotatedHeight;
+
+  /// The uniform scale factor applied to the (rotated) source to produce
+  /// [renderedWidth]/[renderedHeight] — exposed so a renderer (e.g. the
+  /// canvas widget) can size the *unrotated* source rectangle correctly
+  /// (`sourceWidth * renderedScale`) and rotate it visually as a separate
+  /// step, rather than needing to re-derive this factor itself. Scaling and
+  /// rotation commute for a uniform scale, so "scale the raw rect, then
+  /// rotate it on screen" produces the same bounding box as "rotate the raw
+  /// rect, then scale that bounding box" — which is what FFmpeg's actual
+  /// `rotate`-then-`scale` filter order does.
+  final double renderedScale;
 
   /// The video's final rendered size once fit into the frame and scaled.
   final int renderedWidth;
@@ -104,6 +116,7 @@ class FramePlacementMath {
     return FramePlacement(
       rotatedWidth: rotatedWidth.round(),
       rotatedHeight: rotatedHeight.round(),
+      renderedScale: renderedScale,
       renderedWidth: renderedWidth.round(),
       renderedHeight: renderedHeight.round(),
       padWidth: padWidth.round(),
