@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import 'frame_config.dart';
 import 'media_file.dart';
 import 'split_config.dart';
 import 'watermark_config.dart';
@@ -55,6 +56,7 @@ class ProcessingJob extends Equatable {
     required this.outputFolder,
     required this.splitConfig,
     required this.watermarkConfig,
+    this.frameConfig = const FrameConfig(),
     this.status = JobStatus.queued,
     this.progress = const JobProgress(),
     this.completedFiles = const [],
@@ -66,6 +68,7 @@ class ProcessingJob extends Equatable {
   final String outputFolder;
   final SplitConfig splitConfig;
   final WatermarkConfig watermarkConfig;
+  final FrameConfig frameConfig;
 
   final JobStatus status;
   final JobProgress progress;
@@ -84,6 +87,7 @@ class ProcessingJob extends Equatable {
       outputFolder: outputFolder,
       splitConfig: splitConfig,
       watermarkConfig: watermarkConfig,
+      frameConfig: frameConfig,
       status: status ?? this.status,
       progress: progress ?? this.progress,
       completedFiles: completedFiles ?? this.completedFiles,
@@ -98,6 +102,7 @@ class ProcessingJob extends Equatable {
         outputFolder,
         splitConfig,
         watermarkConfig,
+        frameConfig,
         status,
         progress,
         completedFiles,

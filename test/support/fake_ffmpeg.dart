@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:mediasplit_pro/domain/models/frame_config.dart';
 import 'package:mediasplit_pro/domain/models/media_file.dart';
 import 'package:mediasplit_pro/domain/models/processing_job.dart';
 import 'package:mediasplit_pro/domain/models/split_config.dart';
@@ -124,6 +125,7 @@ ProcessingJob buildTestJob({
   String name = 'Lecture.mp4',
   String id = 'job-1',
   WatermarkConfig watermarkConfig = const WatermarkConfig(enabled: false),
+  FrameConfig frameConfig = const FrameConfig(),
 }) {
   return ProcessingJob(
     id: id,
@@ -142,6 +144,7 @@ ProcessingJob buildTestJob({
     outputFolder: 'C:\\out\\${name}_2026-08-08',
     splitConfig: SplitConfig(method: SplitMethod.byDuration, duration: Duration(seconds: splitSeconds)),
     watermarkConfig: watermarkConfig,
+    frameConfig: frameConfig,
   );
 }
 

@@ -11,6 +11,7 @@ import 'package:mediasplit_pro/data/platform/windows_storage_accessor.dart';
 import 'package:mediasplit_pro/data/services/batch_runner.dart';
 import 'package:mediasplit_pro/data/services/ffprobe_service.dart';
 import 'package:mediasplit_pro/data/services/job_runner.dart';
+import 'package:mediasplit_pro/domain/models/frame_config.dart';
 import 'package:mediasplit_pro/domain/models/processing_job.dart';
 import 'package:mediasplit_pro/domain/models/split_config.dart';
 import 'package:mediasplit_pro/domain/models/watermark_config.dart';
@@ -164,6 +165,62 @@ void main() {
       expect(finalJob.status, JobStatus.completed);
       expect(finalJob.failedFiles, isEmpty);
       expect(finalJob.completedFiles.length, 2);
+    },
+    skip: binariesPresent
+        ? false
+        : 'FFmpeg binaries not found in windows/ffmpeg/ — run scripts/fetch_ffmpeg.ps1 first',
+  );
+
+  test(
+    'manual frame size with a non-1.0 scale, an off-center offset, and rotation produces exact-target-size clips',
+    () async {
+      // The strongest proof the frame-placement pipeline is correct: build
+      // a job with every knob non-default (docs/WATERMARK_FRAME_PLACEMENT_PLAN.md
+      // §10) and confirm the *actual rendered output*, not just the filter
+      // string, is exactly the target frame size — via ffprobe on a real
+      // completed clip.
+      final tempDir = await Directory.systemTemp.createTemp('mediasplit_integration_frame_');
+      addTearDown(() => tempDir.delete(recursive: true));
+
+      final sourcePath = await _generateTestVideo(locator, tempDir.path, durationSeconds: 4);
+      final ffprobeService = FFprobeService(WindowsFFprobeRunner(locator: locator));
+      final media = await ffprobeService.analyze(sourcePath);
+
+      final jobRunner = JobRunner(
+        ffmpegRunner: WindowsFFmpegRunner(locator: locator),
+        storageAccessor: WindowsStorageAccessor(),
+      );
+
+      const targetWidth = 720;
+      const targetHeight = 1280;
+      final job = ProcessingJob(
+        id: 'integration-frame-manual',
+        sourceFile: media,
+        outputFolder: p.join(tempDir.path, 'output'),
+        splitConfig: const SplitConfig(method: SplitMethod.byDuration, duration: Duration(seconds: 2)),
+        watermarkConfig: const WatermarkConfig(enabled: false),
+        frameConfig: const FrameConfig(
+          mode: FrameSizeMode.manual,
+          manualWidth: targetWidth,
+          manualHeight: targetHeight,
+          scale: 1.3, // zoomed in past the natural fit — exercises the crop path, not just pad
+          offsetXPercent: 0.4,
+          offsetYPercent: 0.6,
+          rotationDegrees: 15, // arbitrary angle, not a 90° multiple
+        ),
+      );
+
+      final finalJob = await jobRunner.run(job).last;
+
+      expect(finalJob.status, JobStatus.completed);
+      expect(finalJob.failedFiles, isEmpty);
+      expect(finalJob.completedFiles.length, 2);
+
+      for (final clipPath in finalJob.completedFiles) {
+        final clipMedia = await ffprobeService.analyze(clipPath);
+        expect(clipMedia.width, targetWidth, reason: '$clipPath should be resized to the exact target frame width');
+        expect(clipMedia.height, targetHeight, reason: '$clipPath should be resized to the exact target frame height');
+      }
     },
     skip: binariesPresent
         ? false

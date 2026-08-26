@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mediasplit_pro/data/services/ffmpeg_command_builder.dart';
+import 'package:mediasplit_pro/data/services/frame_filter_builder.dart';
 import 'package:mediasplit_pro/data/services/watermark_filter_builder.dart';
+import 'package:mediasplit_pro/domain/models/frame_config.dart';
 import 'package:mediasplit_pro/domain/models/watermark_config.dart';
 
 void main() {
@@ -61,6 +63,84 @@ void main() {
     expect(secondIInputIndex, greaterThan(firstIInputIndex));
     expect(tIndex, greaterThan(secondIInputIndex));
     expect(args, containsAllInOrder(['-map', '[outv]', '-map', '0:a?']));
+  });
+
+  test('frame stage alone (no watermark) also switches to a re-encode with -vf', () {
+    final framePlan = const FrameFilterBuilder().build(
+      const FrameConfig(mode: FrameSizeMode.instagramReel),
+      sourceWidth: 1920,
+      sourceHeight: 1080,
+    );
+
+    final args = builder.buildSplitCommand(
+      inputPath: r'C:\videos\Lecture.mp4',
+      start: Duration.zero,
+      duration: const Duration(seconds: 20),
+      outputPath: r'C:\out\Lecture_001.mp4',
+      framePlan: framePlan,
+    );
+
+    expect(args, isNot(contains('copy')));
+    expect(args, containsAllInOrder(['-c:v', 'libx264']));
+    final vfIndex = args.indexOf('-vf');
+    expect(vfIndex, greaterThanOrEqualTo(0));
+    expect(args[vfIndex + 1], contains('pad=1080:1920'));
+  });
+
+  test('frame stage + text watermark chain into a single -vf, frame first', () {
+    final framePlan = const FrameFilterBuilder().build(
+      const FrameConfig(mode: FrameSizeMode.instagramReel),
+      sourceWidth: 1920,
+      sourceHeight: 1080,
+    );
+    final watermarkPlan = const WatermarkFilterBuilder().build(
+      const WatermarkConfig(enabled: true, type: WatermarkType.text, text: 'RathTech'),
+      textFilePath: r'C:\Temp\wm.txt',
+    );
+
+    final args = builder.buildSplitCommand(
+      inputPath: r'C:\videos\Lecture.mp4',
+      start: Duration.zero,
+      duration: const Duration(seconds: 20),
+      outputPath: r'C:\out\Lecture_001.mp4',
+      framePlan: framePlan,
+      watermarkPlan: watermarkPlan,
+    );
+
+    final vfIndex = args.indexOf('-vf');
+    expect(vfIndex, greaterThanOrEqualTo(0));
+    final vf = args[vfIndex + 1];
+    expect(vf.indexOf('pad='), lessThan(vf.indexOf('drawtext=')),
+        reason: 'frame composition must happen before the watermark is drawn on the final canvas');
+  });
+
+  test('frame stage + image watermark splices the frame filter into the filter_complex graph', () {
+    final framePlan = const FrameFilterBuilder().build(
+      const FrameConfig(mode: FrameSizeMode.instagramReel),
+      sourceWidth: 1920,
+      sourceHeight: 1080,
+    );
+    final watermarkPlan = const WatermarkFilterBuilder().build(
+      const WatermarkConfig(enabled: true, type: WatermarkType.image, imagePath: r'C:\logo.png'),
+      textFilePath: r'C:\Temp\wm.txt',
+    );
+
+    final args = builder.buildSplitCommand(
+      inputPath: r'C:\videos\Lecture.mp4',
+      start: Duration.zero,
+      duration: const Duration(seconds: 20),
+      outputPath: r'C:\out\Lecture_001.mp4',
+      framePlan: framePlan,
+      watermarkPlan: watermarkPlan,
+    );
+
+    final graphIndex = args.indexOf('-filter_complex');
+    expect(graphIndex, greaterThanOrEqualTo(0));
+    final graph = args[graphIndex + 1];
+    expect(graph, startsWith('[0:v]scale=1080:608'), reason: 'the frame stage runs on the raw main input first');
+    expect(graph, contains('[framed]'));
+    expect(graph, contains('[1:v][framed]scale2ref'), reason: 'the image overlay now reads the framed output, not the raw input');
+    expect(graph, isNot(contains('[1:v][0:v]')), reason: 'the original [0:v] reference must be rewritten, not left dangling');
   });
 
   test('arguments never embed a shell string — filenames with spaces stay one array element', () {

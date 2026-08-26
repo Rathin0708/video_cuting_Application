@@ -1,7 +1,9 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../domain/models/frame_config.dart';
 import '../../domain/models/watermark_config.dart';
 import '../output_config/output_config_screen.dart';
 import '../shared/wizard_scaffold.dart';
@@ -18,6 +20,7 @@ class WatermarkConfigScreen extends StatelessWidget {
     return BlocBuilder<WizardCubit, WizardState>(
       builder: (context, state) {
         final config = state.watermarkConfig;
+        final frameConfig = state.frameConfig;
         final isValid = !config.enabled ||
             (config.type == WatermarkType.text
                 ? (config.text?.trim().isNotEmpty ?? false)
@@ -34,6 +37,87 @@ class WatermarkConfigScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const Text('Frame Size', style: TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
+                SegmentedButton<FrameSizeMode>(
+                  segments: const [
+                    ButtonSegment(value: FrameSizeMode.original, label: Text('Original')),
+                    ButtonSegment(value: FrameSizeMode.instagramReel, label: Text('Instagram Reel')),
+                    ButtonSegment(value: FrameSizeMode.manual, label: Text('Manual')),
+                  ],
+                  selected: {frameConfig.mode},
+                  onSelectionChanged: (selection) =>
+                      cubit.setFrameConfig(frameConfig.copyWith(mode: selection.first)),
+                ),
+                if (frameConfig.mode != FrameSizeMode.original) ...[
+                  const SizedBox(height: 16),
+                  if (frameConfig.mode == FrameSizeMode.manual)
+                    Row(
+                      children: [
+                        _NumericField(
+                          label: 'Width',
+                          initialValue: frameConfig.manualWidth.toDouble(),
+                          allowDecimal: false,
+                          onChanged: (value) =>
+                              cubit.setFrameConfig(frameConfig.copyWith(manualWidth: value.round())),
+                        ),
+                        const SizedBox(width: 12),
+                        _NumericField(
+                          label: 'Height',
+                          initialValue: frameConfig.manualHeight.toDouble(),
+                          allowDecimal: false,
+                          onChanged: (value) =>
+                              cubit.setFrameConfig(frameConfig.copyWith(manualHeight: value.round())),
+                        ),
+                      ],
+                    )
+                  else
+                    Text(
+                      '1080 × 1920 (9:16)',
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Placement — drag/zoom/rotate canvas is coming next; numeric fields for now.',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      _NumericField(
+                        label: 'Offset X %',
+                        initialValue: frameConfig.offsetXPercent * 100,
+                        onChanged: (value) =>
+                            cubit.setFrameConfig(frameConfig.copyWith(offsetXPercent: value / 100)),
+                      ),
+                      _NumericField(
+                        label: 'Offset Y %',
+                        initialValue: frameConfig.offsetYPercent * 100,
+                        onChanged: (value) =>
+                            cubit.setFrameConfig(frameConfig.copyWith(offsetYPercent: value / 100)),
+                      ),
+                      _NumericField(
+                        label: 'Scale',
+                        initialValue: frameConfig.scale,
+                        onChanged: (value) => cubit.setFrameConfig(frameConfig.copyWith(scale: value)),
+                      ),
+                      _NumericField(
+                        label: 'Rotation °',
+                        initialValue: frameConfig.rotationDegrees,
+                        allowNegative: true,
+                        onChanged: (value) =>
+                            cubit.setFrameConfig(frameConfig.copyWith(rotationDegrees: value)),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 32),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Enable Watermark'),
@@ -179,6 +263,74 @@ class _WatermarkTextFieldState extends State<_WatermarkTextField> {
         border: OutlineInputBorder(),
       ),
       onChanged: widget.onChanged,
+    );
+  }
+}
+
+/// Plain numeric input for frame placement values (Phase 1 of
+/// docs/WATERMARK_FRAME_PLACEMENT_PLAN.md — replaced by the drag/zoom/rotate
+/// canvas in Phase 2). Owns its [TextEditingController] for the lifetime of
+/// the field, matching [_WatermarkTextField]/[_PartsCountField]'s pattern —
+/// a controller recreated inline in `build()` resets the cursor to the end
+/// on every keystroke, making mid-string edits impossible.
+class _NumericField extends StatefulWidget {
+  const _NumericField({
+    required this.label,
+    required this.initialValue,
+    required this.onChanged,
+    this.allowDecimal = true,
+    this.allowNegative = false,
+  });
+
+  final String label;
+  final double initialValue;
+  final ValueChanged<double> onChanged;
+  final bool allowDecimal;
+  final bool allowNegative;
+
+  @override
+  State<_NumericField> createState() => _NumericFieldState();
+}
+
+class _NumericFieldState extends State<_NumericField> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: _formatted(widget.initialValue));
+  }
+
+  String _formatted(double value) => widget.allowDecimal ? _trimmed(value) : value.round().toString();
+
+  /// Drops a trailing ".0" so a whole-number default (e.g. scale = 1.0)
+  /// doesn't show as "1.0" before the user has touched the field.
+  String _trimmed(double value) =>
+      value == value.roundToDouble() ? value.round().toString() : value.toString();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pattern = widget.allowDecimal
+        ? (widget.allowNegative ? r'^-?\d*\.?\d*$' : r'^\d*\.?\d*$')
+        : (widget.allowNegative ? r'^-?\d*$' : r'^\d*$');
+    return SizedBox(
+      width: 110,
+      child: TextField(
+        controller: _controller,
+        keyboardType: TextInputType.numberWithOptions(decimal: widget.allowDecimal, signed: widget.allowNegative),
+        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(pattern))],
+        decoration: InputDecoration(labelText: widget.label, border: const OutlineInputBorder()),
+        onChanged: (value) {
+          final parsed = double.tryParse(value);
+          if (parsed != null) widget.onChanged(parsed);
+        },
+      ),
     );
   }
 }

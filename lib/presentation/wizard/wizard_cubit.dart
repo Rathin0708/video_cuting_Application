@@ -9,6 +9,7 @@ import '../../core/format_utils.dart';
 import '../../data/services/batch_runner.dart';
 import '../../data/services/ffprobe_service.dart';
 import '../../data/services/job_runner.dart';
+import '../../domain/models/frame_config.dart';
 import '../../domain/models/media_file.dart';
 import '../../domain/models/processing_job.dart';
 import '../../domain/models/split_config.dart';
@@ -104,6 +105,10 @@ class WizardCubit extends Cubit<WizardState> {
     emit(state.copyWith(watermarkConfig: config));
   }
 
+  void setFrameConfig(FrameConfig config) {
+    emit(state.copyWith(frameConfig: config));
+  }
+
   void setOutputFolder(String folder) {
     emit(state.copyWith(outputFolder: folder));
   }
@@ -137,6 +142,7 @@ class WizardCubit extends Cubit<WizardState> {
       outputFolder: await _resolveJobFolder(baseFolder, media, <String>{}),
       splitConfig: state.splitConfig,
       watermarkConfig: state.watermarkConfig,
+      frameConfig: state.frameConfig,
     );
 
     emit(state.copyWith(currentJob: job, clearDiskSpaceWarning: true));
@@ -177,6 +183,7 @@ class WizardCubit extends Cubit<WizardState> {
         outputFolder: await _resolveJobFolder(baseFolder, media, claimedFolders),
         splitConfig: state.splitConfig,
         watermarkConfig: state.watermarkConfig,
+        frameConfig: state.frameConfig,
       ));
     }
 

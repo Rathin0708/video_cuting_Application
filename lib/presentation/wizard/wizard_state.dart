@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import '../../domain/models/frame_config.dart';
 import '../../domain/models/media_file.dart';
 import '../../domain/models/processing_job.dart';
 import '../../domain/models/split_config.dart';
@@ -20,6 +21,7 @@ class WizardState extends Equatable {
       duration: Duration(seconds: 20),
     ),
     this.watermarkConfig = const WatermarkConfig(),
+    this.frameConfig = const FrameConfig(),
     this.outputFolder,
     this.currentJob,
     this.diskSpaceWarning,
@@ -44,6 +46,7 @@ class WizardState extends Equatable {
 
   final SplitConfig splitConfig;
   final WatermarkConfig watermarkConfig;
+  final FrameConfig frameConfig;
   final String? outputFolder;
 
   /// Populated once processing starts (Phase 8). Null means no job has run yet.
@@ -77,6 +80,7 @@ class WizardState extends Equatable {
     bool clearMediaAnalysisError = false,
     SplitConfig? splitConfig,
     WatermarkConfig? watermarkConfig,
+    FrameConfig? frameConfig,
     String? outputFolder,
     ProcessingJob? currentJob,
     String? diskSpaceWarning,
@@ -94,6 +98,7 @@ class WizardState extends Equatable {
           : (mediaAnalysisError ?? this.mediaAnalysisError),
       splitConfig: splitConfig ?? this.splitConfig,
       watermarkConfig: watermarkConfig ?? this.watermarkConfig,
+      frameConfig: frameConfig ?? this.frameConfig,
       outputFolder: outputFolder ?? this.outputFolder,
       currentJob: currentJob ?? this.currentJob,
       diskSpaceWarning:
@@ -111,6 +116,7 @@ class WizardState extends Equatable {
         mediaAnalysisError,
         splitConfig,
         watermarkConfig,
+        frameConfig,
         outputFolder,
         currentJob,
         diskSpaceWarning,
