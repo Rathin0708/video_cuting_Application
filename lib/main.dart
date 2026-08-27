@@ -9,6 +9,7 @@ import 'data/services/ffprobe_service.dart';
 import 'data/services/hardware_accel_detector.dart';
 import 'data/services/job_runner.dart';
 import 'presentation/home/home_screen.dart';
+import 'presentation/theme/app_theme.dart';
 import 'presentation/wizard/wizard_cubit.dart';
 
 void main() {
@@ -36,10 +37,7 @@ class MediaSplitProApp extends StatelessWidget {
       },
       child: MaterialApp(
         title: 'MediaSplit Pro',
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-          useMaterial3: true,
-        ),
+        theme: AppTheme.dark,
         home: const HomeScreen(),
       ),
     );

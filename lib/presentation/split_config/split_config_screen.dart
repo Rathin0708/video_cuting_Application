@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/models/split_config.dart';
+import '../shared/section_header.dart';
 import '../shared/wizard_scaffold.dart';
 import '../watermark_config/watermark_config_screen.dart';
 import '../wizard/wizard_cubit.dart';
@@ -47,6 +48,8 @@ class SplitConfigScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const SectionHeader(icon: Icons.content_cut, label: 'Split Method'),
+                const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
@@ -70,31 +73,54 @@ class SplitConfigScreen extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 32),
-                if (config.method == SplitMethod.byDuration) ...[
-                  const Text('Split every', style: TextStyle(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
-                  DurationInput(
-                    initialValue: config.duration ?? const Duration(seconds: 20),
-                    onChanged: cubit.setSplitDuration,
-                  ),
-                ] else ...[
-                  const Text('Number of parts', style: TextStyle(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
-                  _PartsCountField(
-                    initialValue: config.numberOfParts,
-                    onChanged: cubit.setSplitParts,
-                  ),
-                ],
-                const SizedBox(height: 24),
+                const SizedBox(height: 28),
                 Card(
-                  color: Theme.of(context).colorScheme.secondaryContainer.withValues(alpha: 0.4),
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      expectedClips != null
-                          ? 'Expected output: $expectedClips clips'
-                          : 'Expected output count will be shown once media analysis (Phase 4) is available.',
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (config.method == SplitMethod.byDuration) ...[
+                          const Text('Split every', style: TextStyle(fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 10),
+                          DurationInput(
+                            initialValue: config.duration ?? const Duration(seconds: 20),
+                            onChanged: cubit.setSplitDuration,
+                          ),
+                        ] else ...[
+                          const Text('Number of parts', style: TextStyle(fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 10),
+                          _PartsCountField(
+                            initialValue: config.numberOfParts,
+                            onChanged: cubit.setSplitParts,
+                          ),
+                        ],
+                        const SizedBox(height: 20),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.movie_filter_outlined,
+                                  size: 18, color: Theme.of(context).colorScheme.secondary),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  expectedClips != null
+                                      ? 'Expected output: $expectedClips clips'
+                                      : 'Expected output count will be shown once media analysis (Phase 4) is available.',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

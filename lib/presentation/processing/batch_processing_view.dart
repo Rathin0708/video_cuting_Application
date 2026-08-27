@@ -80,6 +80,7 @@ class _BatchJobRow extends StatelessWidget {
                 Expanded(
                   child: Text(job.sourceFile.name, overflow: TextOverflow.ellipsis),
                 ),
+                const SizedBox(width: 12),
                 JobStatusLabel(status: job.status),
               ],
             ),

@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../domain/models/frame_config.dart';
 import '../../domain/models/watermark_config.dart';
 import '../output_config/output_config_screen.dart';
+import '../shared/section_header.dart';
 import '../shared/wizard_scaffold.dart';
 import '../wizard/wizard_cubit.dart';
 import '../wizard/wizard_state.dart';
@@ -47,8 +48,14 @@ class WatermarkConfigScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (hasVideo) ...[
-                  const Text('Frame Size', style: TextStyle(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                  const SectionHeader(icon: Icons.crop_free, label: 'Frame Size'),
+                  const SizedBox(height: 12),
                   SegmentedButton<FrameSizeMode>(
                     segments: const [
                       ButtonSegment(value: FrameSizeMode.original, label: Text('Original')),
@@ -97,7 +104,7 @@ class WatermarkConfigScreen extends StatelessWidget {
                         cubit.setPartLabelConfig(partLabelConfig.copyWith(enabled: value)),
                   ),
                   const SizedBox(height: 8),
-                  const Text('Placement', style: TextStyle(fontWeight: FontWeight.w600)),
+                  const SectionHeader(icon: Icons.open_with, label: 'Placement'),
                   const SizedBox(height: 8),
                   FrameCanvasEditor(
                     frameConfig: frameConfig,
@@ -109,8 +116,20 @@ class WatermarkConfigScreen extends StatelessWidget {
                     partLabelConfig: partLabelConfig,
                     onPartLabelChanged: cubit.setPartLabelConfig,
                   ),
-                  const SizedBox(height: 32),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
                 ],
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                const SectionHeader(icon: Icons.branding_watermark_outlined, label: 'Watermark'),
+                const SizedBox(height: 4),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Enable Watermark'),
@@ -209,6 +228,10 @@ class WatermarkConfigScreen extends StatelessWidget {
                     ],
                   ),
                 ],
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),

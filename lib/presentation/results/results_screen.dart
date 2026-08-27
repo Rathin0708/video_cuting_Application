@@ -145,9 +145,17 @@ class _ResultsScaffold extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.check_circle, size: 56, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(height: 16),
-                Text(summary, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                Container(
+                  width: 88,
+                  height: 88,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.14),
+                  ),
+                  child: Icon(Icons.check_circle, size: 52, color: Theme.of(context).colorScheme.secondary),
+                ),
+                const SizedBox(height: 20),
+                Text(summary, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
                 if (extra != null) ...[
                   const SizedBox(height: 16),
                   extra!,

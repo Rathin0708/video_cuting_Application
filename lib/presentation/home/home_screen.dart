@@ -76,33 +76,76 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('MediaSplit Pro')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: DropTarget(
-            onDragEntered: (_) => setState(() => _isDragging = true),
-            onDragExited: (_) => setState(() => _isDragging = false),
-            onDragDone: _onDragDone,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropZone(
-                  isDragging: _isDragging,
-                  onBrowse: _browseFiles,
-                ),
-                if (_rejectionMessage != null) ...[
-                  const SizedBox(height: 16),
-                  Text(
-                    _rejectionMessage!,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
-                    textAlign: TextAlign.center,
+      body: Stack(
+        children: [
+          // Soft brand-colored glow behind the hero content, matching the
+          // landing page's hero treatment — purely decorative.
+          Positioned(
+            top: -180,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              child: Container(
+                height: 420,
+                decoration: const BoxDecoration(
+                  gradient: RadialGradient(
+                    colors: [Color(0x336D5BFF), Colors.transparent],
+                    radius: 0.7,
                   ),
-                ],
-              ],
+                ),
+              ),
             ),
           ),
-        ),
+          SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Image.asset('assets/branding/app_logo.png', width: 56, height: 56),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'MediaSplit Pro',
+                        style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.3),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Split, watermark, and reframe your videos — 100% offline.',
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 40),
+                      DropTarget(
+                        onDragEntered: (_) => setState(() => _isDragging = true),
+                        onDragExited: (_) => setState(() => _isDragging = false),
+                        onDragDone: _onDragDone,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            DropZone(
+                              isDragging: _isDragging,
+                              onBrowse: _browseFiles,
+                            ),
+                            if (_rejectionMessage != null) ...[
+                              const SizedBox(height: 16),
+                              Text(
+                                _rejectionMessage!,
+                                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

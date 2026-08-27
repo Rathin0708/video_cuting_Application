@@ -29,8 +29,16 @@ class DropZone extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.video_file_outlined, size: 56, color: colorScheme.primary),
-          const SizedBox(height: 16),
+          Container(
+            width: 88,
+            height: 88,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: colorScheme.primary.withValues(alpha: 0.12),
+            ),
+            child: Icon(Icons.video_file_outlined, size: 40, color: colorScheme.primary),
+          ),
+          const SizedBox(height: 20),
           const Text(
             'Drag & Drop your media file here',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),

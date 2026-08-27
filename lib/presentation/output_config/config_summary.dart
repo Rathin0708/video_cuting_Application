@@ -39,31 +39,34 @@ class ConfigSummary extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _row(context, 'File', fileName ?? '—'),
-            _row(context, 'Split', splitDescription),
-            _row(context, 'Frame Size', frameDescription),
-            _row(context, 'Watermark', watermarkDescription),
-            _row(context, 'Part Number', partLabelDescription),
+            _row(context, Icons.description_outlined, 'File', fileName ?? '—'),
+            _row(context, Icons.content_cut, 'Split', splitDescription),
+            _row(context, Icons.crop_free, 'Frame Size', frameDescription),
+            _row(context, Icons.branding_watermark_outlined, 'Watermark', watermarkDescription),
+            _row(context, Icons.format_list_numbered, 'Part Number', partLabelDescription),
           ],
         ),
       ),
     );
   }
 
-  Widget _row(BuildContext context, String label, String value) {
+  Widget _row(BuildContext context, IconData icon, String label, String value) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
+          Icon(icon, size: 17, color: colorScheme.onSurfaceVariant),
+          const SizedBox(width: 10),
           SizedBox(
             width: 100,
-            child: Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            child: Text(label, style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 13.5)),
           ),
-          Expanded(child: Text(value)),
+          Expanded(child: Text(value, style: const TextStyle(fontWeight: FontWeight.w500))),
         ],
       ),
     );
