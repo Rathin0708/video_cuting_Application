@@ -36,7 +36,6 @@ class SplitService {
 
     final totalMicros = source.duration.inMicroseconds;
     final clipCount = (totalMicros / clipMicros).ceil();
-    final extension = _extensionOf(source.name);
 
     return List.generate(clipCount, (i) {
       final startMicros = clipMicros * i;
@@ -46,7 +45,7 @@ class SplitService {
         index: i + 1,
         start: Duration(microseconds: startMicros),
         duration: Duration(microseconds: durationMicros),
-        outputFileName: _fileName(i + 1, extension),
+        outputFileName: _fileName(i + 1),
       );
     });
   }
@@ -58,7 +57,6 @@ class SplitService {
     final totalMicros = source.duration.inMicroseconds;
     final baseMicros = totalMicros ~/ parts;
     final remainderMicros = totalMicros % parts;
-    final extension = _extensionOf(source.name);
 
     return List.generate(parts, (i) {
       final isLast = i == parts - 1;
@@ -67,7 +65,7 @@ class SplitService {
         index: i + 1,
         start: Duration(microseconds: baseMicros * i),
         duration: Duration(microseconds: durationMicros),
-        outputFileName: _fileName(i + 1, extension),
+        outputFileName: _fileName(i + 1),
       );
     });
   }
@@ -75,10 +73,10 @@ class SplitService {
   /// Sequential "Part-N" naming, e.g. Part-1.mp4 ... Part-360.mp4 — fixed
   /// naming convention for every split job, independent of the source
   /// filename or clip count (no zero-padding).
-  String _fileName(int index, String extension) => 'Part-$index.$extension';
-
-  String _extensionOf(String fileName) {
-    final dot = fileName.lastIndexOf('.');
-    return dot == -1 ? '' : fileName.substring(dot + 1);
-  }
+  ///
+  /// Always .mp4, regardless of the source container: platforms like
+  /// Instagram reject non-MP4 containers (e.g. .mkv) outright even when the
+  /// underlying codec would otherwise play fine, so matching the source
+  /// extension here previously produced clips real upload targets refuse.
+  String _fileName(int index) => 'Part-$index.mp4';
 }

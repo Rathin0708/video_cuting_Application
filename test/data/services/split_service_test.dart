@@ -98,15 +98,17 @@ void main() {
       expect(clips.last.outputFileName, 'Part-1200.mp4');
     });
 
-    test('naming is independent of the source filename', () {
-      final source = _mediaFile(duration: const Duration(seconds: 40), name: 'Wedding_Video.mov');
+    test('naming is independent of the source filename, and always .mp4 even for a non-mp4 source', () {
+      final source = _mediaFile(duration: const Duration(seconds: 40), name: 'Wedding_Video.mkv');
       final clips = service.planClips(
         source: source,
         config: const SplitConfig(method: SplitMethod.byParts, numberOfParts: 2),
       );
 
-      expect(clips.first.outputFileName, 'Part-1.mov');
-      expect(clips.last.outputFileName, 'Part-2.mov');
+      // Output is always .mp4 regardless of the source container: platforms
+      // like Instagram reject non-MP4 containers (e.g. .mkv) outright.
+      expect(clips.first.outputFileName, 'Part-1.mp4');
+      expect(clips.last.outputFileName, 'Part-2.mp4');
     });
   });
 

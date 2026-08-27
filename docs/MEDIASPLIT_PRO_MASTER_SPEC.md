@@ -202,7 +202,7 @@ ProcessingJob
 
 Unchanged from the original PRD (Section 35): Home → Media Details → Split Configuration → Watermark Configuration → Output Configuration → Processing → Results. The dedicated per-job output subfolder convention (`MediaSplit/Lecture_2026-08-08/`) carries forward unchanged — see the original PRD Sections 21–22 for that example.
 
-**Output clip naming (supersedes original PRD Section 20):** clips are named sequentially as `Part-<N>.<ext>` — `Part-1.mp4`, `Part-2.mp4`, … `Part-360.mp4` for a 2-hour video split every 20 seconds — independent of the source filename and with no zero-padding, regardless of clip count. This applies uniformly to video and audio outputs and to every split job, including each file in a batch (each file's own dated output subfolder keeps `Part-1`, `Part-2`, … from different source files from colliding on disk). Implemented in `SplitService._fileName`.
+**Output clip naming (supersedes original PRD Section 20):** clips are named sequentially as `Part-<N>.mp4` — `Part-1.mp4`, `Part-2.mp4`, … `Part-360.mp4` for a 2-hour video split every 20 seconds — independent of the source filename and with no zero-padding, regardless of clip count. The output container is always `.mp4` regardless of the source file's container (e.g. a `.mkv` source still produces `.mp4` clips): upload targets like Instagram reject non-MP4 containers outright, so matching the source extension previously produced clips real upload targets refused. This applies uniformly to video and audio outputs and to every split job, including each file in a batch (each file's own dated output subfolder keeps `Part-1`, `Part-2`, … from different source files from colliding on disk). Implemented in `SplitService._fileName`.
 
 ---
 
